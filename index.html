@@ -1,0 +1,1040 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>モンスターチェス タクティクス（仮）</title>
+<style>
+  :root{
+    --bg:#0f0808;
+    --gold:#f4c95d;
+    --bronze:#b98545;
+    --teal:#2ec4b6;
+    --coral:#ff6b6b;
+    --text:#f2ead9;
+    --ink:rgba(14,10,6,.85);
+  }
+  *{box-sizing:border-box;}
+  html,body{
+    margin:0; padding:0; width:100%; height:100%;
+    background:
+      radial-gradient(ellipse at 50% -10%, rgba(185,133,69,.16), transparent 60%),
+      var(--bg);
+    color:var(--text);
+    font-family:"Hiragino Mincho ProN","Hiragino Sans","Yu Gothic",serif;
+    overflow:hidden;
+  }
+
+  /* ---- 燐光パーティクル（全画面共通・背景演出） ---- */
+  #embers{position:fixed; inset:0; z-index:0; pointer-events:none; overflow:hidden;}
+  #embers .ember{
+    position:absolute; bottom:-10px;
+    width:4px; height:4px; border-radius:50%;
+    background:radial-gradient(circle, #ffe9b0, #f4c95d 60%, transparent);
+    box-shadow:0 0 6px 2px rgba(244,201,93,.5);
+    animation-name:emberRise; animation-timing-function:ease-in; animation-iteration-count:infinite;
+    opacity:0;
+  }
+  @keyframes emberRise{
+    0%{ transform:translate(0,0) scale(.6); opacity:0; }
+    12%{ opacity:.85; }
+    85%{ opacity:.5; }
+    100%{ transform:translate(var(--drift,20px), -108vh) scale(1); opacity:0; }
+  }
+
+  .screen{
+    position:fixed; inset:0; z-index:1;
+    display:flex; align-items:center; justify-content:center;
+    flex-direction:column;
+    opacity:0; pointer-events:none;
+    transition:opacity .5s ease;
+  }
+  .screen.active{opacity:1; pointer-events:auto;}
+
+  /* ---- Splash ---- */
+  #splash{background:#07050a;}
+  #splash img{
+    width:min(46vw,260px);
+    filter:drop-shadow(0 0 24px rgba(244,201,93,.35));
+    animation:floatLogo 2.4s ease-in-out infinite;
+  }
+  #splash .studio{margin-top:18px; font-size:14px; letter-spacing:.2em; color:#b9ac92;}
+  #splash .present{margin-top:4px; font-size:12px; letter-spacing:.3em; color:#5c5248;}
+  @keyframes floatLogo{0%,100%{transform:translateY(0);}50%{transform:translateY(-8px);}}
+  #splash .tap{margin-top:40px; font-size:12px; color:#665c50; animation:blink 1.6s ease-in-out infinite;}
+  @keyframes blink{0%,100%{opacity:.3;}50%{opacity:1;}}
+
+  /* ---- Title ---- */
+  #title .plaque{
+    position:relative;
+    padding:30px 48px 26px;
+    border-radius:10px;
+    background:
+      repeating-linear-gradient(115deg, rgba(0,0,0,.14) 0 2px, transparent 2px 7px),
+      linear-gradient(160deg,#5c3a1f,#38210f 60%,#2a170a);
+    box-shadow:0 18px 44px rgba(0,0,0,.6), inset 0 0 0 2px rgba(244,201,93,.4);
+    text-align:center;
+  }
+  #title .plaque .gem{
+    position:absolute; width:12px; height:12px; background:linear-gradient(155deg,#fff4cf,var(--gold) 55%,#8a5e12);
+    box-shadow:0 2px 4px rgba(0,0,0,.6), inset 0 1px 1px rgba(255,255,255,.7);
+  }
+  #title .plaque .gem.tl{top:-6px; left:-6px; transform:rotate(45deg);}
+  #title .plaque .gem.tr{top:-6px; right:-6px; transform:rotate(45deg);}
+  #title .plaque .gem.bl{bottom:-6px; left:-6px; transform:rotate(45deg);}
+  #title .plaque .gem.br{bottom:-6px; right:-6px; transform:rotate(45deg);}
+  #title h1{
+    font-size:clamp(22px,4vw,34px);
+    letter-spacing:.06em;
+    margin:0 0 6px;
+    background:linear-gradient(90deg,var(--gold),#fff6d8,var(--bronze),var(--gold));
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+    text-shadow:0 2px 12px rgba(244,201,93,.25);
+  }
+  #title .sub{color:#b3a588; font-size:13px; letter-spacing:.1em;}
+  #title button{
+    margin-top:30px;
+    font-size:16px; padding:14px 38px; border-radius:10px; border:2px solid var(--gold);
+    background:linear-gradient(180deg,#2a1f16,#17110c); color:var(--gold); font-weight:700; cursor:pointer;
+    letter-spacing:.08em;
+    box-shadow:0 6px 18px rgba(0,0,0,.5), inset 0 1px 0 rgba(244,201,93,.25);
+    transition:transform .15s ease;
+  }
+  #title button:hover{transform:translateY(-2px);}
+  #title .note{
+    margin-top:18px; font-size:11px; color:#6d6354;
+    border:1px solid #3a2e22; padding:8px 14px; border-radius:8px;
+  }
+
+  /* ---- Board screen ---- */
+  #board-screen{justify-content:flex-start; padding-top:3.2vh;}
+  .hud{
+    display:flex; justify-content:space-between; align-items:center;
+    width:min(94vw,600px); margin-bottom:12px; font-size:13px; color:#c9bfa8;
+  }
+  .hud .tag{padding:3px 12px; border-radius:4px; font-weight:700; font-size:11px; letter-spacing:.05em;}
+  .tag.cpu{background:rgba(255,107,107,.12); color:var(--coral); border:1px solid rgba(255,107,107,.45);}
+  .tag.player{background:rgba(46,196,182,.12); color:var(--teal); border:1px solid rgba(46,196,182,.45);}
+
+  /* 木製フレーム＋四隅の宝石装飾 */
+  #board-frame{
+    position:relative;
+    padding:14px;
+    border-radius:14px;
+    background:
+      repeating-linear-gradient(115deg, rgba(0,0,0,.12) 0 2px, transparent 2px 7px),
+      linear-gradient(160deg,#5c3a1f,#38210f 60%,#2a170a);
+    box-shadow:0 16px 40px rgba(0,0,0,.6), inset 0 0 0 2px rgba(244,201,93,.35);
+  }
+  .corner-gem{
+    position:absolute; width:14px; height:14px;
+    background:linear-gradient(155deg,#fff4cf,var(--gold) 55%,#8a5e12);
+    box-shadow:0 2px 5px rgba(0,0,0,.6), inset 0 1px 1px rgba(255,255,255,.7);
+    transform:rotate(45deg); z-index:2;
+  }
+  .corner-gem.tl{top:-7px; left:-7px;} .corner-gem.tr{top:-7px; right:-7px;}
+  .corner-gem.bl{bottom:-7px; left:-7px;} .corner-gem.br{bottom:-7px; right:-7px;}
+
+  #board{
+    display:grid;
+    grid-template-columns:repeat(6, 1fr);
+    grid-template-rows:repeat(6, 1fr);
+    width:min(88vw,540px); height:min(88vw,540px);
+    border-radius:4px;
+    overflow:hidden;
+    box-shadow:inset 0 0 0 2px rgba(0,0,0,.4);
+  }
+  .cell{
+    position:relative;
+    display:flex; align-items:center; justify-content:center;
+    box-shadow:inset 0 0 0 1px rgba(0,0,0,.32), inset 0 3px 7px rgba(0,0,0,.3);
+    overflow:hidden;
+  }
+  .cell .mark{
+    position:absolute; inset:12%;
+    opacity:.3; color:var(--ink);
+    pointer-events:none;
+  }
+  .cell .mark svg{width:100%; height:100%; display:block;}
+
+  /* ---- 地形（見た目のみ・ルールへの影響なし） ---- */
+  .terrain-grass{
+    background:
+      repeating-linear-gradient(72deg, rgba(255,255,255,.05) 0 1px, transparent 1px 5px),
+      repeating-linear-gradient(108deg, rgba(0,0,0,.08) 0 1px, transparent 1px 6px),
+      radial-gradient(circle at 28% 18%, #6a9850, #557f3f 45%, #2e4a22 78%, #233a1a 100%);
+  }
+  .terrain-forest{
+    background:
+      repeating-linear-gradient(80deg, rgba(0,0,0,.12) 0 2px, transparent 2px 7px),
+      radial-gradient(circle at 28% 18%, #44703f, #335a35 45%, #16301c 78%, #0f2414 100%);
+  }
+  .terrain-rock{
+    background:
+      radial-gradient(circle at 28% 18%, #a69a89, #8a7f72 45%, #4a423a 78%, #342e28 100%);
+  }
+  .terrain-river{
+    background:
+      radial-gradient(circle at 70% 75%, rgba(255,255,255,.12), transparent 55%),
+      radial-gradient(circle at 28% 18%, #5aa2bf, #3f87a6 45%, #1c4f66 78%, #123a4d 100%);
+  }
+
+  .terrain-rock::after{
+    content:''; position:absolute; inset:0;
+    background:
+      repeating-linear-gradient(35deg, rgba(0,0,0,.22) 0 3px, transparent 3px 13px),
+      repeating-linear-gradient(-28deg, rgba(255,255,255,.08) 0 2px, transparent 2px 15px);
+    mix-blend-mode:multiply; pointer-events:none;
+  }
+  .terrain-river::after{
+    content:''; position:absolute; inset:0;
+    background:
+      repeating-linear-gradient(90deg, rgba(255,255,255,.18) 0 5px, transparent 5px 20px),
+      repeating-linear-gradient(90deg, rgba(255,255,255,.08) 3px 8px, transparent 8px 24px);
+    animation:riverFlow 3.2s linear infinite;
+    pointer-events:none;
+  }
+  @keyframes riverFlow{0%{background-position-x:0;}100%{background-position-x:28px;}}
+
+  /* ---- 駒：台座(ベース)の上に立つミニチュア・フィギュア（陣営カラー3階調＋差し色） ---- */
+  .piece{
+    position:relative;
+    width:72%; height:94%;
+    display:flex; align-items:flex-end; justify-content:center;
+    user-select:none; z-index:1;
+  }
+  /* 鮮やかな陣営カラー＋陣営別マテリアル：player=ロイヤルブルー〜シアン＋シルバー、cpu=クリムゾン〜オレンジ＋ゴールド */
+  .piece.player{ --t1:#6fe3ff; --t2:#2f6bff; --t3:#15256b; --metal1:#f3f6ff; --metal2:#aab6c9; --metal3:#5b6678; }
+  .piece.cpu{ --t1:#ffb33d; --t2:#e6294b; --t3:#6e0f1f; --metal1:#ffe9a8; --metal2:#d9a93a; --metal3:#7a5a12; }
+  /* 高級ミニチュア台座：厚み・ベベルのあるラウンドベース＋陣営カラーの縁取り（手番は縁の発光で表現、駒自体は暗くしない） */
+  .piece .figure-base{
+    position:absolute; left:50%; bottom:1%;
+    width:66%; height:24%;
+    transform:translateX(-50%) scale(1);
+    border-radius:50%;
+    background:
+      radial-gradient(circle at 40% 30%, rgba(255,255,255,.3), transparent 45%),
+      radial-gradient(circle at 50% 55%, #3c4049 0%, #212429 65%, #111317 100%);
+    box-shadow:
+      inset 0 2px 2px rgba(255,255,255,.22),
+      inset 0 -4px 5px rgba(0,0,0,.6),
+      0 0 0 2px var(--t2),
+      0 0 9px 2px var(--t2),
+      0 4px 7px rgba(0,0,0,.55);
+    z-index:0;
+    transition:transform .18s ease, box-shadow .25s ease;
+  }
+  .piece.active-turn .figure-base{ animation:baseGlowPulse 1.3s ease-in-out infinite; }
+  @keyframes baseGlowPulse{
+    0%,100%{ box-shadow:
+      inset 0 2px 2px rgba(255,255,255,.22), inset 0 -4px 5px rgba(0,0,0,.6),
+      0 0 0 2px var(--t2), 0 0 9px 2px var(--t2), 0 4px 7px rgba(0,0,0,.55); }
+    50%{ box-shadow:
+      inset 0 2px 2px rgba(255,255,255,.22), inset 0 -4px 5px rgba(0,0,0,.6),
+      0 0 0 2px var(--t1), 0 0 18px 7px var(--t1), 0 4px 7px rgba(0,0,0,.55); }
+  }
+  .piece.selected .figure-base{
+    transform:translateX(-50%) scale(.62);
+    box-shadow:
+      inset 0 2px 2px rgba(255,255,255,.22), inset 0 -4px 5px rgba(0,0,0,.6),
+      0 0 0 2px #fffbe8, 0 0 16px 6px #fffbe8, 0 4px 7px rgba(0,0,0,.55);
+  }
+  .piece .figure{
+    position:relative; z-index:1;
+    width:74%; height:92%;
+    margin-bottom:6%;
+    transition:transform .18s ease;
+  }
+  .piece .figure svg{width:100%; height:100%; display:block;
+    filter:drop-shadow(0 0 1.6px #fff) drop-shadow(0 0 1.6px #fff) drop-shadow(0 3px 4px rgba(0,0,0,.45));
+  }
+  .piece.special .figure svg{
+    animation:figureGlow 2.2s ease-in-out infinite;
+  }
+  @keyframes figureGlow{
+    0%,100%{ filter:drop-shadow(0 0 1.6px #fff) drop-shadow(0 0 4px rgba(244,201,93,.6)) drop-shadow(0 3px 4px rgba(0,0,0,.45)); }
+    50%{ filter:drop-shadow(0 0 1.6px #fff) drop-shadow(0 0 10px rgba(244,201,93,1)) drop-shadow(0 3px 4px rgba(0,0,0,.45)); }
+  }
+  .piece.selected .figure{ transform:translateY(-7px); }
+  .piece.selected .figure svg{ filter:drop-shadow(0 0 2px #fff) drop-shadow(0 0 7px #fffbe8) drop-shadow(0 6px 5px rgba(0,0,0,.45)); }
+
+  @keyframes landBounce{
+    0%{ transform:translateY(-14px) scale(.92,1.1); }
+    55%{ transform:translateY(2px) scale(1.08,.9); }
+    100%{ transform:translateY(0) scale(1,1); }
+  }
+  @keyframes baseSquash{
+    0%{ transform:translateX(-50%) scale(.55); opacity:.4; }
+    55%{ transform:translateX(-50%) scale(1.3,.75); opacity:.9; }
+    100%{ transform:translateX(-50%) scale(1); opacity:1; }
+  }
+  .piece.just-landed .figure{ animation:landBounce .36s cubic-bezier(.34,1.56,.64,1) both; }
+  .piece.just-landed .figure-base{ animation:baseSquash .36s ease both; }
+
+  /* 攻撃の踏み込み（移動を伴わない攻撃時）／被弾シェイク（図像側） */
+  .piece.lunge .figure{ animation:lungeAttack .3s ease; }
+  @keyframes lungeAttack{
+    0%{ transform:translate(0,0); }
+    40%{ transform:translate(calc(var(--lx,0)*1px), calc(var(--ly,0)*1px)); }
+    100%{ transform:translate(0,0); }
+  }
+  .piece.figure-shake .figure{ animation:figureShakeAnim .4s ease; }
+  @keyframes figureShakeAnim{
+    0%,100%{ transform:translate(0,0) rotate(0deg); }
+    20%{ transform:translate(-3px,0) rotate(-4deg); }
+    40%{ transform:translate(3px,0) rotate(3deg); }
+    60%{ transform:translate(-2px,0) rotate(-2deg); }
+    80%{ transform:translate(2px,0) rotate(1deg); }
+  }
+
+  /* 攻撃の衝撃フラッシュ（対象マス） */
+  .impact-flash{
+    position:absolute; inset:18%; z-index:4; pointer-events:none;
+    border-radius:50%;
+    background:radial-gradient(circle, rgba(255,255,255,.9), rgba(255,255,255,0) 70%);
+    animation:impactPulse .3s ease-out forwards;
+  }
+  @keyframes impactPulse{
+    0%{ transform:scale(.3); opacity:1; }
+    100%{ transform:scale(1.6); opacity:0; }
+  }
+
+  /* 撃破時：光の粒となって崩壊・消滅 */
+  .defeat-fx{
+    position:absolute; inset:0; z-index:4; pointer-events:none;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .defeat-fx .burst{
+    position:absolute; width:50%; height:50%; border-radius:50%;
+    background:radial-gradient(circle, #fff6d8, #ffd23f 45%, transparent 75%);
+    animation:defeatBurst .55s ease-out forwards;
+  }
+  @keyframes defeatBurst{ 0%{ transform:scale(.3); opacity:1; } 100%{ transform:scale(2.4); opacity:0; } }
+  .defeat-fx .shard-wrap{ position:absolute; inset:0; display:flex; justify-content:center; }
+  .defeat-fx .shard{
+    width:4px; height:10px; margin-top:6px; background:#f4e6c4;
+    animation:shardFly .5s ease-out forwards;
+  }
+  @keyframes shardFly{
+    0%{ transform:translateY(0) scale(1); opacity:1; }
+    100%{ transform:translateY(-26px) scale(.4); opacity:0; }
+  }
+
+  /* HP表示：台座一体型のライフエンブレム（盾型）＋ライフドット ---- */
+  .piece .life-dots{
+    position:absolute; left:50%; bottom:15%; z-index:2;
+    transform:translateX(-50%);
+    display:flex; gap:1.5px;
+  }
+  .piece .life-dot{
+    width:3px; height:3px; border-radius:50%;
+    background:rgba(255,255,255,.22);
+  }
+  .piece .life-dot.lit{
+    background:#fff4cf;
+    box-shadow:0 0 3px 1px rgba(255,244,207,.85);
+  }
+  .piece .life-badge{
+    position:absolute; left:50%; bottom:0%; z-index:3;
+    width:22px; height:24px;
+    transform:translateX(-50%);
+  }
+  .piece .life-badge svg{position:absolute; inset:0; width:100%; height:100%; overflow:visible;}
+  .piece .life-badge .life-num{
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    margin-top:1px; font-size:12px; font-weight:800; line-height:1; color:#fff;
+    -webkit-text-stroke:1.3px #141018; text-shadow:0 1px 1px rgba(0,0,0,.35);
+  }
+  .piece.hp-hit .life-badge{ animation:badgeShake .4s ease; }
+  @keyframes badgeShake{
+    0%,100%{ transform:translateX(-50%) rotate(0deg); }
+    20%{ transform:translateX(-50%) rotate(-9deg); }
+    40%{ transform:translateX(-50%) rotate(8deg); }
+    60%{ transform:translateX(-50%) rotate(-5deg); }
+    80%{ transform:translateX(-50%) rotate(3deg); }
+  }
+  .piece .life-badge.crit .shield-fill{ animation:critBlink .8s steps(2,jump-none) infinite; }
+  @keyframes critBlink{ 0%,100%{ opacity:1; } 50%{ opacity:.35; } }
+
+  #board-screen .step-note{
+    margin-top:16px; font-size:11px; color:#6d6354;
+    border:1px dashed #3a2e22; padding:8px 14px; border-radius:8px;
+    text-align:center; width:100%; max-width:min(560px,92vw); margin-inline:auto;
+  }
+  .legend{display:flex; gap:10px; flex-wrap:wrap; justify-content:center; margin-top:16px; width:100%; max-width:min(600px,92vw); margin-inline:auto;}
+  .legend .chip{
+    display:flex; align-items:center; gap:6px;
+    font-size:11px; color:#c9bfa8;
+    background:linear-gradient(180deg,#241a12,#150f0a);
+    border:1px solid #3a2e22; border-radius:999px;
+    padding:4px 10px 4px 6px;
+  }
+  .legend .chip .mini{
+    width:20px; height:20px; border-radius:50%;
+    display:flex; align-items:center; justify-content:center;
+    background:linear-gradient(155deg,#5a4a38,#2a2017);
+    box-shadow:inset 0 1px 1px rgba(255,255,255,.2);
+  }
+  .legend .chip .mini svg{width:62%; height:62%; color:#f4e6c4;}
+
+  /* ---- Step2-4：選択・移動・戦闘の表示 ---- */
+  .hud .tag{transition:box-shadow .3s ease, transform .3s ease; opacity:.55;}
+  .hud .tag.active{opacity:1; box-shadow:0 0 0 2px currentColor, 0 0 12px currentColor; transform:translateY(-1px);}
+
+  .cell.legal-move::after{
+    content:''; position:absolute; inset:34%; border-radius:50%;
+    background:rgba(244,201,93,.65); box-shadow:0 0 10px rgba(244,201,93,.8);
+    pointer-events:none; z-index:1;
+    animation:pulseDot 1.1s ease-in-out infinite;
+  }
+  @keyframes pulseDot{0%,100%{transform:scale(.8); opacity:.6;}50%{transform:scale(1.08); opacity:1;}}
+  .cell.legal-attack{box-shadow:inset 0 0 0 3px rgba(255,90,90,.9), inset 0 0 16px rgba(255,90,90,.55);}
+  .cell.selectable{cursor:pointer;}
+  .cell.selectable .piece{filter:brightness(1.06);}
+
+
+  #result-overlay{
+    position:fixed; inset:0; z-index:6;
+    background:rgba(6,3,3,.84);
+    display:flex; align-items:center; justify-content:center; flex-direction:column;
+    opacity:0; pointer-events:none; transition:opacity .4s ease;
+  }
+  #result-overlay.active{opacity:1; pointer-events:auto;}
+  #result-overlay .plaque{
+    padding:34px 54px; border-radius:10px; text-align:center;
+    background:
+      repeating-linear-gradient(115deg, rgba(0,0,0,.14) 0 2px, transparent 2px 7px),
+      linear-gradient(160deg,#5c3a1f,#38210f 60%,#2a170a);
+    box-shadow:0 18px 44px rgba(0,0,0,.6), inset 0 0 0 2px rgba(244,201,93,.4);
+  }
+  #result-overlay h2{font-size:clamp(20px,4vw,28px); color:var(--gold); margin:0 0 8px; letter-spacing:.05em;}
+  #result-overlay .desc{color:#c9bfa8; font-size:13px; margin-bottom:22px;}
+  #result-overlay button{
+    font-size:15px; padding:12px 34px; border-radius:10px; border:2px solid var(--gold);
+    background:linear-gradient(180deg,#2a1f16,#17110c); color:var(--gold); font-weight:700; cursor:pointer;
+    letter-spacing:.06em; box-shadow:0 6px 18px rgba(0,0,0,.5), inset 0 1px 0 rgba(244,201,93,.25);
+  }
+  #turn-banner{
+    width:min(94vw,600px); margin-bottom:10px; text-align:center;
+    font-size:12px; color:#9c8f7a; letter-spacing:.08em;
+  }
+  #turn-banner.turn-flash{ animation:bannerFlash .5s ease; }
+  @keyframes bannerFlash{
+    0%{ transform:scale(1.08); color:#fff6d8; }
+    100%{ transform:scale(1); color:#9c8f7a; }
+  }
+</style>
+</head>
+<body>
+
+  <div id="embers"></div>
+
+  <!-- 内無双GAMES ロゴスプラッシュ -->
+  <div id="splash" class="screen active">
+    <img src="assets/logo.png" alt="内無双GAMES">
+    <div class="studio">内無双 GAMES</div>
+    <div class="present">P R E S E N T S</div>
+    <div class="tap">タップ / クリックして進む</div>
+  </div>
+
+  <!-- タイトル -->
+  <div id="title" class="screen">
+    <div class="plaque">
+      <span class="gem tl"></span><span class="gem tr"></span><span class="gem bl"></span><span class="gem br"></span>
+      <h1>モンスターチェス タクティクス</h1>
+      <div class="sub">(仮称 / プロトタイプ Step 2-4：移動・戦闘・勝敗判定)</div>
+      <button id="btnBoard">対局を始める</button>
+    </div>
+    <div class="note">CPU陣営は自動で着手します。あなた（プレイヤー陣営）は駒をクリックして操作してください。</div>
+  </div>
+
+  <!-- 盤面（Step2-4：移動・戦闘・勝敗判定） -->
+  <div id="board-screen" class="screen">
+    <div class="hud">
+      <span class="tag cpu" id="tagCpu">CPU陣営</span>
+      <span>モンスターチェス タクティクス</span>
+      <span class="tag player" id="tagPlayer">プレイヤー陣営</span>
+    </div>
+    <div id="turn-banner">駒をクリックして選択 → 光った枠のマスへ移動</div>
+    <div id="board-frame">
+      <span class="corner-gem tl"></span><span class="corner-gem tr"></span>
+      <span class="corner-gem bl"></span><span class="corner-gem br"></span>
+      <div id="board"></div>
+    </div>
+    <div class="legend" id="legend"></div>
+    <div class="step-note">川マスは「スライム」のみ通行できます。その他の地形（森・岩場・草地）は見た目のみでルールに影響しません。戦闘は「攻撃側が先制→生存した防御側のみ反撃→防御側撃破時のみ攻撃側が移動」方式です。</div>
+  </div>
+
+  <div id="result-overlay">
+    <div class="plaque">
+      <h2 id="resultTitle">決着</h2>
+      <div class="desc" id="resultDesc"></div>
+      <button id="btnRestart">もう一度対局する</button>
+    </div>
+  </div>
+
+<script>
+  // ---- アイコン（鮮やかな陣営カラー＋ベジェ曲線シルエット＋表情＋白フチ取り） ----
+  const T1 = 'var(--t1,#9fe8ff)', T2 = 'var(--t2,#4a6fd8)', T3 = 'var(--t3,#223166)';
+  const RED = '#ff3b3b', WHITE = '#ffffff', GOLD = '#ffd23f', STEEL_L = '#e7eaf2', STEEL_D = '#8890a0', DARK = '#141018', SHADOW = 'rgba(0,0,0,.3)';
+  const METAL1 = 'var(--metal1,#e7eaf2)', METAL2 = 'var(--metal2,#aab6c9)', METAL3 = 'var(--metal3,#5b6678)'; // 陣営別マテリアル（player=シルバー／cpu=ゴールド）
+  const SVG_OPEN = '<svg viewBox="0 0 24 34" stroke="'+DARK+'" stroke-width="0.6" stroke-linejoin="round" stroke-linecap="round">';
+  const ICONS = {
+    // 古代ロボット：重厚な装甲ボディ・光る赤いモノアイ・肩のキャノン砲
+    KING: SVG_OPEN
+      + '<ellipse cx="12" cy="31.4" rx="7.6" ry="2.6" fill="'+SHADOW+'" stroke="none"/>'
+      + '<path d="M9 24 C8.3 24 7.8 24.6 7.8 25.4 L7.3 29.5 C7.2 30.3 7.8 30.8 8.6 30.8 L10.4 30.8 C11 30.8 11.3 30.3 11.2 29.6 L10.6 25.2 C10.5 24.5 10 24 9.3 24 Z" fill="'+T3+'"/>'
+      + '<path d="M15 24 C15.7 24 16.2 24.6 16.2 25.4 L16.7 29.5 C16.8 30.3 16.2 30.8 15.4 30.8 L13.6 30.8 C13 30.8 12.7 30.3 12.8 29.6 L13.4 25.2 C13.5 24.5 14 24 14.7 24 Z" fill="'+T3+'"/>'
+      + '<path d="M7 24 C6 24 5.4 22.8 5.8 21 L6.6 14.5 C7 12 9 10.3 12 10.3 C15 10.3 17 12 17.4 14.5 L18.2 21 C18.6 22.8 18 24 17 24 Z" fill="'+T2+'"/>'
+      + '<path d="M6.6 14.5 C7.3 13 9.3 12 12 12 C14.7 12 16.7 13 17.4 14.5 L17.7 16.6 C15.2 15.3 8.8 15.3 6.3 16.6 Z" fill="'+T1+'"/>'
+      + '<ellipse cx="6.4" cy="14.4" rx="2.2" ry="2.7" fill="'+T1+'"/><ellipse cx="17.6" cy="14.4" rx="2.2" ry="2.7" fill="'+T1+'"/>'
+      + '<rect x="17" y="10.6" width="3.6" height="7" rx="1.7" fill="'+STEEL_D+'" transform="rotate(16 18.8 14.1)"/>'
+      + '<rect x="17.4" y="11" width="1.1" height="6.2" rx="0.55" fill="'+STEEL_L+'" transform="rotate(16 18.8 14.1)"/>'
+      + '<circle cx="19.5" cy="11" r="1.2" fill="'+DARK+'" transform="rotate(16 18.8 14.1)"/>'
+      + '<path d="M8.2 4.6 C8.2 2.4 9.8 1 12 1 C14.2 1 15.8 2.4 15.8 4.6 L15.8 7.8 C15.8 9.6 14.2 10.4 12 10.4 C9.8 10.4 8.2 9.6 8.2 7.8 Z" fill="'+T2+'"/>'
+      + '<path d="M8.6 4.6 C8.9 3 10.2 2 12 2 C13.8 2 15.1 3 15.4 4.6 L15.5 5.6 C13 4.6 11 4.6 8.5 5.6 Z" fill="'+T1+'"/>'
+      + '<circle cx="12" cy="6.6" r="2.6" fill="'+RED+'" opacity="0.35" stroke="none"/>'
+      + '<circle cx="12" cy="6.6" r="1.7" fill="'+RED+'" stroke="none"/>'
+      + '<circle cx="12" cy="6.6" r="2.1" fill="none" stroke="'+DARK+'" stroke-width="0.7"/>'
+      + '<circle cx="12" cy="6.6" r="0.6" fill="'+WHITE+'" stroke="none"/>'
+      + '<rect x="11.3" y="0" width="1.4" height="1.4" fill="'+DARK+'" stroke="none"/><circle cx="12" cy="0" r="1" fill="'+GOLD+'" stroke="none"/>'
+      + '</svg>',
+    // 大魔法使い：深く被ったとんがり帽子・たなびくマント・光る宝石の杖
+    QUEEN: SVG_OPEN
+      + '<ellipse cx="12" cy="31.6" rx="7.6" ry="2.6" fill="'+SHADOW+'" stroke="none"/>'
+      + '<path d="M6 15 C6 11.5 8.8 13 12 13 C15.2 13 18 11.5 18 15 L20.4 28.5 C20.8 30.2 19.3 30.6 17.6 29.7 L12 26.7 L6.4 29.7 C4.7 30.6 3.2 30.2 3.6 28.5 Z" fill="'+T2+'"/>'
+      + '<path d="M7.4 16 C9 15 15 15 16.6 16 L17 19 C13.5 17.6 10.5 17.6 7 19 Z" fill="'+T1+'"/>'
+      + '<circle cx="10" cy="14.6" r="0.5" fill="'+WHITE+'" stroke="none"/><circle cx="14" cy="14.6" r="0.5" fill="'+WHITE+'" stroke="none"/>'
+      + '<ellipse cx="12" cy="13.4" rx="6.4" ry="1.6" fill="'+T3+'"/>'
+      + '<path d="M15 1 C10.5 2 6.6 9 7 13 C9.6 11.2 14.4 11.2 17 13 C17.2 8.6 16.4 3.4 15 1 Z" fill="'+T2+'"/>'
+      + '<path d="M8 10.4 C9.8 9.6 14.2 9.6 16 10.4 L16.3 12.2 C13.6 11 10.4 11 7.7 12.2 Z" fill="'+T1+'"/>'
+      + '<ellipse cx="12" cy="12.6" rx="6" ry="0.9" fill="'+GOLD+'" stroke="none" opacity="0.9"/>'
+      + '<rect x="19.6" y="11" width="1.3" height="17" rx="0.65" fill="'+STEEL_D+'" transform="rotate(8 20.2 19)"/>'
+      + '<circle cx="20.3" cy="9.8" r="2.4" fill="'+GOLD+'" opacity="0.4" stroke="none"/>'
+      + '<circle cx="20.3" cy="9.8" r="1.5" fill="'+GOLD+'" stroke="none"/>'
+      + '<circle cx="20.3" cy="9.8" r="0.6" fill="'+WHITE+'" stroke="none"/>'
+      + '</svg>',
+    // 戦士（Phase1完成見本）：立体的な胸当て・肩当て・羽根飾りの兜・エッジの効いたロングソード・紋章入りカイトシールド。
+    // 左斜め上からの統一光源を想定し、各パーツにハイライト（左上）／シェード（右下）を描き分け、陣営別マテリアル（player=シルバー／cpu=ゴールド）で金属部を区別。
+    ROOK: SVG_OPEN
+      + '<ellipse cx="12" cy="31.4" rx="7.6" ry="2.6" fill="'+SHADOW+'" stroke="none"/>'
+      + '<path d="M8.6 24 C7.9 24 7.4 24.6 7.5 25.4 L7.9 29.4 C8 30.2 8.6 30.7 9.4 30.7 L10.6 30.7 C11.2 30.7 11.5 30.2 11.4 29.5 L11 25.2 C10.9 24.5 10.4 24 9.7 24 Z" fill="'+T3+'"/>'
+      + '<path d="M15.4 24 C16.1 24 16.6 24.6 16.5 25.4 L16.1 29.4 C16 30.2 15.4 30.7 14.6 30.7 L13.4 30.7 C12.8 30.7 12.5 30.2 12.6 29.5 L13 25.2 C13.1 24.5 13.6 24 14.3 24 Z" fill="'+T3+'"/>'
+      + '<rect x="7.6" y="23.6" width="3.6" height="1.1" rx="0.5" fill="'+METAL2+'" stroke="none"/><rect x="12.8" y="23.6" width="3.6" height="1.1" rx="0.5" fill="'+METAL2+'" stroke="none"/>'
+      + '<path d="M6.4 23.6 C5.4 23.6 4.8 22.2 5.4 20.2 L6.6 14.8 C7.2 12 9.4 10.6 12 10.6 C14.6 10.6 16.8 12 17.4 14.8 L18.6 20.2 C19.2 22.2 18.6 23.6 17.6 23.6 Z" fill="'+T2+'"/>'
+      + '<path d="M7.2 15.2 C8 19 7.9 21.8 7 23.2 C6.3 22.3 6.1 20.6 6.6 18.2 Z" fill="'+T3+'" opacity="0.55"/>'
+      + '<path d="M7 15 C8.3 13.4 10 12.6 11.8 12.6 C13.1 12.6 14.3 13 15.3 14 L14.9 15.7 C13.1 14.3 10.4 14.2 7.4 16.2 Z" fill="'+T1+'"/>'
+      + '<rect x="6.6" y="20.6" width="10.8" height="1.6" rx="0.6" fill="'+METAL2+'" stroke="none"/>'
+      + '<rect x="6.6" y="20.6" width="10.8" height="0.6" rx="0.3" fill="'+METAL1+'" stroke="none" opacity="0.8"/>'
+      + '<path d="M2 13 C2 11.6 3 10.8 4.6 10.8 C6.2 10.8 7.2 11.6 7.2 13 L7.2 19 C7.2 21.6 5.8 23.4 4.6 24.2 C3.4 23.4 2 21.6 2 19 Z" fill="'+T1+'"/>'
+      + '<path d="M2 13 C2 11.6 3 10.8 4.6 10.8 C5.6 10.8 6.4 11.2 6.9 11.9 L6.6 14 C5.4 12.9 3.6 12.8 2.1 13.6 Z" fill="'+WHITE+'" opacity="0.3" stroke="none"/>'
+      + '<path d="M5 22.4 C6 21 6.6 19.4 6.6 17.6 L4.6 17.6 C4.2 19.4 4.3 21 5 22.4 Z" fill="'+T3+'" opacity="0.5" stroke="none"/>'
+      + '<path d="M4.6 14.2 L6 16.6 L4.6 19 L3.2 16.6 Z" fill="'+METAL1+'" stroke="none"/>'
+      + '<path d="M4.6 15.1 L5.4 16.6 L4.6 18.1 L3.8 16.6 Z" fill="'+METAL2+'" stroke="none"/>'
+      + '<path d="M14.4 15.6 L13 15 L18.4 1.4 L19.6 1.9 Z" fill="'+METAL2+'"/>'
+      + '<path d="M14.1 15.3 L13.6 15.1 L18.6 2.3 L19.1 2.5 Z" fill="'+METAL1+'"/>'
+      + '<rect x="12.6" y="14.4" width="3.6" height="1.1" rx="0.5" fill="'+METAL2+'" transform="rotate(-20 14.4 15)"/>'
+      + '<rect x="12.2" y="15.4" width="1.1" height="3.2" rx="0.5" fill="'+DARK+'" transform="rotate(-20 12.7 17)"/>'
+      + '<circle cx="12" cy="18.8" r="0.8" fill="'+METAL1+'" stroke="none" transform="rotate(-20 12.7 17)"/>'
+      + '<path d="M7.6 10.8 C7.6 7 9.4 4.4 12 4.4 C14.6 4.4 16.4 7 16.4 10.8 C16.4 11.6 15.8 12 15 12 L9 12 C8.2 12 7.6 11.6 7.6 10.8 Z" fill="'+T2+'"/>'
+      + '<path d="M8.3 8.8 C9.1 6.6 10.3 5.4 11.7 5.4 C12.8 5.4 13.7 6.1 14.4 7.2 L14 8.8 C12.6 7.4 10.6 7.4 8.7 9.2 Z" fill="'+T1+'"/>'
+      + '<rect x="8.2" y="8.9" width="7.6" height="0.8" rx="0.4" fill="'+METAL2+'" stroke="none"/>'
+      + '<rect x="8.6" y="9.2" width="6.8" height="1.6" rx="0.6" fill="'+DARK+'" stroke="none"/>'
+      + '<circle cx="10.2" cy="10" r="0.5" fill="'+RED+'" stroke="none"/><circle cx="13.8" cy="10" r="0.5" fill="'+RED+'" stroke="none"/>'
+      + '<path d="M12.2 4.8 C13.4 2.6 12.8 0.2 10.6 0 C11.9 1.6 11.4 3.2 10.1 4.4 Z" fill="'+METAL3+'" opacity="0.6" stroke="none"/>'
+      + '<path d="M12 4.6 C13 2.6 12.4 0.4 10.4 0.2 C11.6 1.6 11.2 3 10 4.2 C11 3.6 11.6 4 12 4.6 Z" fill="'+METAL1+'" stroke="none"/>'
+      + '</svg>',
+    // 槍兵：鎧をまとい、長い穂先の槍を斜めに構える精悍な前衛
+    BISHOP: SVG_OPEN
+      + '<ellipse cx="12" cy="31.4" rx="7.6" ry="2.6" fill="'+SHADOW+'" stroke="none"/>'
+      + '<path d="M8.8 24 C8.1 24 7.6 24.6 7.7 25.4 L8.1 29.3 C8.2 30.1 8.7 30.6 9.4 30.6 L10.5 30.6 C11.1 30.6 11.4 30.1 11.3 29.4 L11 25.1 C10.9 24.5 10.4 24 9.7 24 Z" fill="'+T3+'"/>'
+      + '<path d="M15.2 24 C15.9 24 16.4 24.6 16.3 25.4 L15.9 29.3 C15.8 30.1 15.3 30.6 14.6 30.6 L13.5 30.6 C12.9 30.6 12.6 30.1 12.7 29.4 L13 25.1 C13.1 24.5 13.6 24 14.3 24 Z" fill="'+T3+'"/>'
+      + '<path d="M7.2 23.4 C6.3 23.4 5.8 22.1 6.3 20.3 L7.3 15 C7.8 12.3 9.6 10.8 12 10.8 C14.4 10.8 16.2 12.3 16.7 15 L17.7 20.3 C18.2 22.1 17.7 23.4 16.8 23.4 Z" fill="'+T2+'"/>'
+      + '<path d="M7.8 15.2 C9 13.6 10.4 12.8 12 12.8 C13.6 12.8 15 13.6 16.2 15.2 L16.4 17 C13.6 15.7 10.4 15.7 7.6 17 Z" fill="'+T1+'"/>'
+      + '<path d="M8.4 10.6 C8.4 7.4 9.9 5 12 5 C14.1 5 15.6 7.4 15.6 10.6 C15.6 11.3 15.1 11.6 14.4 11.6 L9.6 11.6 C8.9 11.6 8.4 11.3 8.4 10.6 Z" fill="'+T2+'"/>'
+      + '<path d="M9 8.8 C9.7 7.2 10.7 6.4 12 6.4 C13.3 6.4 14.3 7.2 15 8.8 L15.1 9.6 C12.9 8.8 11.1 8.8 8.9 9.6 Z" fill="'+T1+'"/>'
+      + '<ellipse cx="10.2" cy="9.6" rx="0.6" ry="0.8" fill="'+DARK+'" stroke="none"/><ellipse cx="13.8" cy="9.6" rx="0.6" ry="0.8" fill="'+DARK+'" stroke="none"/>'
+      + '<circle cx="10.4" cy="9.3" r="0.22" fill="'+WHITE+'" stroke="none"/><circle cx="14" cy="9.3" r="0.22" fill="'+WHITE+'" stroke="none"/>'
+      + '<path d="M17.3 20.6 L16.3 19.6 L3.6 2.6 L4.8 1.8 Z" fill="'+STEEL_D+'"/>'
+      + '<path d="M4.6 2.2 L7 0.2 L9.4 2.4 L6.2 6.2 Z" fill="'+STEEL_L+'"/>'
+      + '</svg>',
+    // ガーゴイル：大きなコウモリの翼・鋭い2本の角・牙・光る眼光
+    KNIGHT: SVG_OPEN
+      + '<ellipse cx="12" cy="31.4" rx="7.6" ry="2.6" fill="'+SHADOW+'" stroke="none"/>'
+      + '<path d="M9 27.4 C8.4 27.4 8 28 8.2 28.8 L8.6 30.6 C8.7 31.1 9.1 31.4 9.6 31.4 C10.1 31.4 10.4 31 10.3 30.5 L9.9 28.2 C9.8 27.7 9.4 27.4 9 27.4 Z" fill="'+T3+'"/>'
+      + '<path d="M15 27.4 C15.6 27.4 16 28 15.8 28.8 L15.4 30.6 C15.3 31.1 14.9 31.4 14.4 31.4 C13.9 31.4 13.6 31 13.7 30.5 L14.1 28.2 C14.2 27.7 14.6 27.4 15 27.4 Z" fill="'+T3+'"/>'
+      + '<path d="M6.4 19 C4.6 16.4 1.6 15.6 0.4 17.6 C1.6 17.4 2.4 18 2.6 19.2 C1.2 19.6 0.6 21 1.4 22.2 C2.6 21.6 3.4 22 3.8 23.2 C5.2 22.4 6.4 21 6.8 19.6 Z" fill="'+T2+'"/>'
+      + '<path d="M17.6 19 C19.4 16.4 22.4 15.6 23.6 17.6 C22.4 17.4 21.6 18 21.4 19.2 C22.8 19.6 23.4 21 22.6 22.2 C21.4 21.6 20.6 22 20.2 23.2 C18.8 22.4 17.6 21 17.2 19.6 Z" fill="'+T2+'"/>'
+      + '<path d="M6.4 27 C5.2 27 4.6 25.4 5.4 23 L6.8 18.4 C7.6 15.6 9.6 13.8 12 13.8 C14.4 13.8 16.4 15.6 17.2 18.4 L18.6 23 C19.4 25.4 18.8 27 17.6 27 Z" fill="'+T2+'"/>'
+      + '<path d="M8 19.6 C9.2 17.6 10.5 16.6 12 16.6 C13.5 16.6 14.8 17.6 16 19.6 L16.3 22 C13.4 20.3 10.6 20.3 7.7 22 Z" fill="'+T1+'"/>'
+      + '<path d="M8 14.4 L6.4 7.6 L9.6 11.6 Z" fill="'+T3+'"/><path d="M16 14.4 L17.6 7.6 L14.4 11.6 Z" fill="'+T3+'"/>'
+      + '<circle cx="9.4" cy="17.6" r="1" fill="'+RED+'" opacity="0.4" stroke="none"/><circle cx="14.6" cy="17.6" r="1" fill="'+RED+'" opacity="0.4" stroke="none"/>'
+      + '<circle cx="9.4" cy="17.6" r="0.6" fill="'+RED+'" stroke="none"/><circle cx="14.6" cy="17.6" r="0.6" fill="'+RED+'" stroke="none"/>'
+      + '<path d="M9.6 19.6 Q12 21.4 14.4 19.6" fill="none" stroke="'+DARK+'" stroke-width="0.6"/>'
+      + '<path d="M10.4 20 L11 22 L11.6 20 Z" fill="'+WHITE+'" stroke="none"/><path d="M12.4 20 L13 22 L13.6 20 Z" fill="'+WHITE+'" stroke="none"/>'
+      + '</svg>',
+    // スライム：雫型のぷるぷるフォルム・大きな瞳・ツヤのあるハイライト
+    PAWN: SVG_OPEN
+      + '<ellipse cx="12" cy="31.6" rx="7.6" ry="2.4" fill="'+SHADOW+'" stroke="none"/>'
+      + '<path d="M12 10 C14.4 10 15.4 13 15.6 14.6 C19 16.6 20.4 21 20 24.4 C19.6 28.4 16 30.8 12 30.8 C8 30.8 4.4 28.4 4 24.4 C3.6 21 5 16.6 8.4 14.6 C8.6 13 9.6 10 12 10 Z" fill="'+T2+'"/>'
+      + '<ellipse cx="9" cy="18" rx="3" ry="4" fill="'+T1+'" opacity="0.85" transform="rotate(-15 9 18)"/>'
+      + '<ellipse cx="7.6" cy="15.4" rx="1" ry="1.4" fill="'+WHITE+'" opacity="0.85" stroke="none" transform="rotate(-15 7.6 15.4)"/>'
+      + '<ellipse cx="9.4" cy="22" rx="1.8" ry="2.2" fill="'+DARK+'" stroke="none"/><ellipse cx="14.6" cy="22" rx="1.8" ry="2.2" fill="'+DARK+'" stroke="none"/>'
+      + '<circle cx="10" cy="20.8" r="0.6" fill="'+WHITE+'" stroke="none"/><circle cx="15.2" cy="20.8" r="0.6" fill="'+WHITE+'" stroke="none"/>'
+      + '<path d="M10.4 25.6 Q12 27 13.6 25.6" fill="none" stroke="'+DARK+'" stroke-width="0.7"/>'
+      + '</svg>',
+  };
+  const TERRAIN_ICONS = {
+    forest: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 20 L9 20 L7.5 11 Z"/><path d="M11 20 L15 20 L13 8 Z"/><path d="M16 20 L19 20 L17.5 12 Z"/></svg>',
+    grass:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M6 20 Q6 14 8 10"/><path d="M12 20 Q12 12 12 7"/><path d="M18 20 Q18 14 16 10"/></svg>',
+    rock:   '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 20 L7 10 L11 15 L14 8 L18 14 L20 20 Z"/></svg>',
+    river:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 9 Q7 6 11 9 T19 9"/><path d="M3 15 Q7 12 11 15 T19 15"/></svg>',
+  };
+
+  // atk：専務推奨案「駒ごとの固定攻撃力1〜2、乱数なし」に基づく仮設定
+  const PIECE_TYPES = {
+    KING:   { hp:5, atk:2, label:'古代ロボット', special:true, moveType:'king' },
+    QUEEN:  { hp:5, atk:2, label:'大魔法使い',   special:true, moveType:'queen' },
+    ROOK:   { hp:3, atk:2, label:'戦士',         moveType:'rook' },
+    BISHOP: { hp:3, atk:1, label:'槍使い',       moveType:'bishop' },
+    KNIGHT: { hp:2, atk:1, label:'ガーゴイル',   moveType:'knight' },
+    PAWN:   { hp:1, atk:1, label:'スライム',     moveType:'pawn' },
+  };
+  const TERRAIN_LABEL = { grass:'草地', forest:'森', rock:'岩場', river:'川' };
+  const TERRAIN_EFFECT = {
+    grass:'効果なし',
+    forest:'この上の駒は受けるダメージ-1（最低1）',
+    rock:'スライド移動の駒はここで止まる（通過不可）',
+    river:'スライムのみ進入可',
+  };
+
+  // CPU思考用の駒価値（撃破優先度のスコアリングに使用。社長未確認の部長提案値）
+  const PIECE_VALUE = { KING:100, QUEEN:9, ROOK:5, BISHOP:3, KNIGHT:3, PAWN:1 };
+
+  // 6x6 固定の地形マップ（上下対称）。川マスの通行制限は社長確定仕様（RIVER_CROSSERS参照）。
+  // 森・岩場の効果は仮設定（TERRAIN_EFFECT参照）：森=被ダメージ-1（最低1）、岩場=スライド駒が停止
+  const TERRAIN_MAP = [
+    ['grass','forest','grass','grass','forest','grass'],
+    ['grass','grass','rock','rock','grass','grass'],
+    ['river','river','grass','grass','river','river'],
+    ['river','river','grass','grass','river','river'],
+    ['grass','grass','rock','rock','grass','grass'],
+    ['grass','forest','grass','grass','forest','grass'],
+  ];
+
+  // 6x6盤・各陣営10駒（対称配置案）
+  const BACK_ROW  = ['ROOK','KNIGHT','QUEEN','KING','KNIGHT','ROOK'];
+  const FRONT_ROW = [null,'BISHOP','PAWN','PAWN','BISHOP',null];
+
+  let state = null; // { pieces, turn, selectedId, gameOver }
+  let pieceIdSeq = 0;
+
+  function buildInitialPieces(){
+    pieceIdSeq = 0;
+    const pieces = [];
+    BACK_ROW.forEach((type, col) => pieces.push({ id:pieceIdSeq++, type, owner:'cpu', row:0, col, hp:PIECE_TYPES[type].hp }));
+    FRONT_ROW.forEach((type, col) => { if(type) pieces.push({ id:pieceIdSeq++, type, owner:'cpu', row:1, col, hp:PIECE_TYPES[type].hp }); });
+    BACK_ROW.forEach((type, col) => pieces.push({ id:pieceIdSeq++, type, owner:'player', row:5, col, hp:PIECE_TYPES[type].hp }));
+    FRONT_ROW.forEach((type, col) => { if(type) pieces.push({ id:pieceIdSeq++, type, owner:'player', row:4, col, hp:PIECE_TYPES[type].hp }); });
+    return pieces;
+  }
+
+  function pieceAt(pieces, row, col){
+    return pieces.find(p => p.row===row && p.col===col) || null;
+  }
+  function inBounds(r,c){ return r>=0 && r<6 && c>=0 && c<6; }
+
+  const SLIDE_DIRS = {
+    rook:   [[-1,0],[1,0],[0,-1],[0,1]],
+    bishop: [[-1,-1],[-1,1],[1,-1],[1,1]],
+    queen:  [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[-1,1],[1,-1],[1,1]],
+  };
+  const KNIGHT_OFFSETS = [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
+  const KING_OFFSETS   = [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+
+  // 川マスを通行できる駒タイプ（社長確定：小型モンスター＝pawnのみ）
+  const RIVER_CROSSERS = ['pawn'];
+  function isRiver(r,c){ return TERRAIN_MAP[r][c] === 'river'; }
+  function isRock(r,c){ return TERRAIN_MAP[r][c] === 'rock'; }
+
+  // 森マスにいる駒への被ダメージは1軽減（最低1）
+  function damageTo(piece, atk){
+    return TERRAIN_MAP[piece.row][piece.col] === 'forest' ? Math.max(1, atk - 1) : atk;
+  }
+
+  // 駒種別ごとの合法手（部長提案・未確定）：
+  // king/knight=1マスの跳躍、rook/bishop/queen=スライド（最初に当たった駒で止まる）、
+  // pawn=前方1マスのみ（移動・攻撃を兼ねる。昇格なし、専務推奨案どおり）
+  // 川マス：小型モンスター（pawn）のみ進入・通過可。他の駒は川マスに入れず、スライド駒は川の手前で止まる（社長確定）。
+  function getLegalMoves(piece, pieces){
+    const moves = [];
+    const def = PIECE_TYPES[piece.type];
+    const canCross = RIVER_CROSSERS.includes(def.moveType);
+    const add = (r,c) => {
+      if(!inBounds(r,c)) return;
+      if(!canCross && isRiver(r,c)) return; // 川を渡れない駒は進入不可
+      const target = pieceAt(pieces, r, c);
+      if(target && target.owner === piece.owner) return; // 自駒がいるマスには進めない
+      moves.push({ row:r, col:c, attack: !!target });
+    };
+
+    if(def.moveType === 'king'){
+      KING_OFFSETS.forEach(([dr,dc]) => add(piece.row+dr, piece.col+dc));
+    } else if(def.moveType === 'knight'){
+      KNIGHT_OFFSETS.forEach(([dr,dc]) => add(piece.row+dr, piece.col+dc));
+    } else if(def.moveType === 'pawn'){
+      const dir = piece.owner === 'player' ? -1 : 1; // プレイヤーは行番号が減る方向、CPUは増える方向へ前進
+      add(piece.row+dir, piece.col);
+    } else {
+      const dirs = SLIDE_DIRS[def.moveType];
+      dirs.forEach(([dr,dc]) => {
+        let r = piece.row+dr, c = piece.col+dc;
+        while(inBounds(r,c)){
+          if(!canCross && isRiver(r,c)) break; // 川の手前で止まる（通過も進入もできない）
+          const target = pieceAt(pieces, r, c);
+          if(target){
+            if(target.owner !== piece.owner) moves.push({ row:r, col:c, attack:true });
+            break; // 自駒・敵駒のどちらでも、駒に当たったらそこで止まる
+          }
+          moves.push({ row:r, col:c, attack:false });
+          if(isRock(r,c)) break; // 岩場に入ったらそこで止まる（通過不可）
+          r += dr; c += dc;
+        }
+      });
+    }
+    return moves;
+  }
+
+  // HP state → ライフエンブレムの色（満タン=緑／減少=黄／残り1=点滅赤）
+  function hpColor(hp, maxHp){
+    if(hp === maxHp) return { color:'#27e187', crit:false };
+    if(hp === 1) return { color:'#ff3b3b', crit:true };
+    return { color:'#ffd23f', crit:false };
+  }
+
+  function buildLifeBadge(p, def){
+    const maxHp = def.hp;
+    const st = hpColor(p.hp, maxHp);
+    const dots = Array.from({ length: maxHp }, (_, i) =>
+      '<span class="life-dot'+(i < p.hp ? ' lit' : '')+'"></span>'
+    ).join('');
+    return '<div class="life-dots">'+dots+'</div>'
+      + '<div class="life-badge'+(st.crit ? ' crit' : '')+'">'
+      +   '<svg viewBox="0 0 20 22"><path class="shield-fill" d="M10 1 L18 4 L18 11 C18 16.5 14.5 19.8 10 21.2 C5.5 19.8 2 16.5 2 11 L2 4 Z" fill="'+st.color+'" stroke="#141018" stroke-width="1.1"/></svg>'
+      +   '<span class="life-num">'+p.hp+'</span>'
+      + '</div>';
+  }
+
+  function renderBoard(){
+    const board = document.getElementById('board');
+    board.innerHTML = '';
+    const selected = state.pieces.find(p => p.id === state.selectedId) || null;
+    const legal = selected ? getLegalMoves(selected, state.pieces) : [];
+
+    for(let r=0; r<6; r++){
+      for(let c=0; c<6; c++){
+        const terrainKey = TERRAIN_MAP[r][c];
+        const cell = document.createElement('div');
+        cell.className = 'cell terrain-' + terrainKey;
+        cell.title = TERRAIN_LABEL[terrainKey] + '：' + TERRAIN_EFFECT[terrainKey];
+        cell.dataset.row = r; cell.dataset.col = c;
+
+        const mark = document.createElement('div');
+        mark.className = 'mark';
+        mark.innerHTML = TERRAIN_ICONS[terrainKey];
+        cell.appendChild(mark);
+
+        const legalHere = legal.find(m => m.row===r && m.col===c);
+        if(legalHere) cell.classList.add(legalHere.attack ? 'legal-attack' : 'legal-move');
+
+        const p = pieceAt(state.pieces, r, c);
+        if(p){
+          const def = PIECE_TYPES[p.type];
+          const piece = document.createElement('div');
+          const figureAnim = p.id===state.lastMovedId ? 'just-landed'
+            : (state.lastAttack && state.lastAttack.attackerId===p.id) ? 'lunge'
+            : (state.lastDamagedIds.includes(p.id) ? 'figure-shake' : '');
+          piece.className = 'piece ' + p.owner + (def.special ? ' special' : '') + (p.id===state.selectedId ? ' selected' : '') + (figureAnim ? ' '+figureAnim : '') + (p.owner===state.turn && !state.gameOver ? ' active-turn' : '') + (state.lastDamagedIds.includes(p.id) ? ' hp-hit' : '');
+          piece.dataset.pid = p.id;
+          piece.title = (p.owner==='player' ? '自軍' : 'CPU') + '：' + def.label + '（HP'+p.hp+' / ATK'+def.atk+'）';
+          piece.innerHTML =
+            '<div class="figure-base"></div>' +
+            '<div class="figure">'+ICONS[p.type]+'</div>' +
+            buildLifeBadge(p, def);
+          if(figureAnim === 'lunge'){
+            piece.style.setProperty('--lx', state.lastAttack.dCol * 7);
+            piece.style.setProperty('--ly', state.lastAttack.dRow * 7);
+          }
+          cell.appendChild(piece);
+          if(p.owner === 'player' && state.turn === 'player' && !state.gameOver) cell.classList.add('selectable');
+        } else if(state.lastDefeatedAt && state.lastDefeatedAt.row===r && state.lastDefeatedAt.col===c){
+          const fx = document.createElement('div');
+          fx.className = 'defeat-fx';
+          fx.innerHTML = '<div class="burst"></div>' + [0,60,120,180,240,300].map(angle =>
+            '<div class="shard-wrap" style="transform:rotate('+angle+'deg)"><div class="shard"></div></div>'
+          ).join('');
+          cell.appendChild(fx);
+        }
+        if(state.lastAttack && state.lastAttack.targetRow===r && state.lastAttack.targetCol===c){
+          const flash = document.createElement('div');
+          flash.className = 'impact-flash';
+          cell.appendChild(flash);
+        }
+        cell.addEventListener('click', () => onCellClick(r, c));
+        board.appendChild(cell);
+      }
+    }
+    updateTurnUI();
+
+    if(state.turn === 'cpu' && !state.gameOver && !state.cpuThinking){
+      state.cpuThinking = true;
+      setTimeout(() => { state.cpuThinking = false; cpuTakeTurn(); }, 650);
+    }
+  }
+
+  function updateTurnUI(){
+    document.getElementById('tagCpu').classList.toggle('active', state.turn==='cpu' && !state.gameOver);
+    document.getElementById('tagPlayer').classList.toggle('active', state.turn==='player' && !state.gameOver);
+    const banner = document.getElementById('turn-banner');
+    if(state.turn !== state.lastAnnouncedTurn){
+      state.lastAnnouncedTurn = state.turn;
+      banner.classList.remove('turn-flash');
+      void banner.offsetWidth; // リフローさせてアニメーションを再生させる
+      banner.classList.add('turn-flash');
+    }
+    if(state.gameOver){ banner.textContent = '対局終了'; return; }
+    if(state.turn === 'cpu'){
+      banner.textContent = 'CPU陣営の手番：考えています…';
+      return;
+    }
+    if(state.selectedId != null){
+      const sel = state.pieces.find(p => p.id === state.selectedId);
+      if(sel){
+        const def = PIECE_TYPES[sel.type];
+        banner.textContent = '選択中：'+def.label+'（HP'+sel.hp+'/'+def.hp+'・ATK'+def.atk+'）― 光るマスへ移動・攻撃';
+        return;
+      }
+    }
+    banner.textContent = 'プレイヤー陣営の手番：動かす駒をクリックしてください';
+  }
+
+  // CPU自動着手：撃破優先（価値の高い駒を優先）→ ダメージ量 → それ以外はランダムに近い手を選ぶ（部長提案・未確定の簡易AI）
+  function scoreMove(piece, move){
+    const atk = PIECE_TYPES[piece.type].atk;
+    let score = Math.random() * 0.5; // 同点時のタイブレーク用
+    if(move.attack){
+      const target = pieceAt(state.pieces, move.row, move.col);
+      const defVal = PIECE_VALUE[target.type];
+      const killsTarget = target.hp <= atk;
+      if(killsTarget){
+        score += 1000 + defVal * 10;
+      } else {
+        score += defVal * 2;
+        const counterDmg = PIECE_TYPES[target.type].atk;
+        if(piece.hp - counterDmg <= 0) score -= 500; // 反撃で自分が倒される手は避ける
+      }
+    } else {
+      score += 1; // 単純な前進にも少し加点
+    }
+    return score;
+  }
+
+  // 移動の滑らかなスライド演出（FLIP法）：盤面を再構築する前の画面位置を記録し、再構築後に逆オフセットから0へアニメーションさせるだけで、
+  // ゲームロジック（state.pieces等）には一切触れない。
+  function capturePieceRect(pieceId){
+    const el = document.querySelector('.piece[data-pid="'+pieceId+'"]');
+    return el ? el.getBoundingClientRect() : null;
+  }
+  function flipAnimateMove(pieceId, oldRect){
+    if(!oldRect) return;
+    const el = document.querySelector('.piece[data-pid="'+pieceId+'"]');
+    if(!el) return;
+    const newRect = el.getBoundingClientRect();
+    const dx = oldRect.left - newRect.left;
+    const dy = oldRect.top - newRect.top;
+    if(!dx && !dy) return;
+    el.style.transition = 'none';
+    el.style.transform = 'translate('+dx+'px,'+dy+'px)';
+    requestAnimationFrame(() => {
+      el.style.transition = 'transform .28s ease';
+      el.style.transform = '';
+    });
+  }
+
+  function cpuTakeTurn(){
+    if(!state || state.gameOver || state.turn !== 'cpu') return;
+    const cpuPieces = state.pieces.filter(p => p.owner === 'cpu');
+    let best = null, bestScore = -Infinity;
+    cpuPieces.forEach(piece => {
+      getLegalMoves(piece, state.pieces).forEach(move => {
+        const score = scoreMove(piece, move);
+        if(score > bestScore){ bestScore = score; best = { piece, move }; }
+      });
+    });
+    if(!best){ switchTurn(); renderBoard(); return; }
+    const oldRect = capturePieceRect(best.piece.id);
+    resolveMove(best.piece, best.move.row, best.move.col);
+    state.selectedId = null;
+    renderBoard();
+    flipAnimateMove(best.piece.id, oldRect);
+    state.lastMovedId = null;
+    state.lastDamagedIds = [];
+    state.lastAttack = null;
+    state.lastDefeatedAt = null;
+  }
+
+  function onCellClick(r, c){
+    if(!state || state.gameOver) return;
+    if(state.turn !== 'player') return; // CPUの手番は自動進行のため操作不可
+    const clicked = pieceAt(state.pieces, r, c);
+    const selected = state.pieces.find(p => p.id === state.selectedId) || null;
+
+    if(selected){
+      const legal = getLegalMoves(selected, state.pieces);
+      const target = legal.find(m => m.row===r && m.col===c);
+      if(target){
+        const oldRect = capturePieceRect(selected.id);
+        resolveMove(selected, r, c);
+        state.selectedId = null;
+        renderBoard();
+        flipAnimateMove(selected.id, oldRect);
+        state.lastMovedId = null; // 着地バウンス・ダメージシェイク等の演出は1回だけ再生する
+        state.lastDamagedIds = [];
+        state.lastAttack = null;
+        state.lastDefeatedAt = null;
+        return;
+      }
+      if(clicked && clicked.id === selected.id){
+        state.selectedId = null;
+        renderBoard();
+        return;
+      }
+      if(clicked && clicked.owner === state.turn){
+        state.selectedId = clicked.id;
+        renderBoard();
+        return;
+      }
+      state.selectedId = null;
+      renderBoard();
+      return;
+    }
+
+    if(clicked && clicked.owner === state.turn){
+      state.selectedId = clicked.id;
+      renderBoard();
+    }
+  }
+
+  // 戦闘：攻撃側が先制 → 生存した防御側のみ反撃 → 防御側撃破時のみ攻撃側が移動
+  // ※以下の演出用トラッキング（lastAttack / lastDefeatedAt 等）は描画のみに使う付随情報で、勝敗判定やHP計算そのものには影響しません。
+  function resolveMove(attacker, row, col){
+    state.lastDamagedIds = [];
+    state.lastDefeatedAt = null;
+    state.lastAttack = null;
+    const defender = pieceAt(state.pieces, row, col);
+    if(!defender){
+      attacker.row = row; attacker.col = col;
+      state.lastMovedId = attacker.id;
+      switchTurn();
+      return;
+    }
+    state.lastAttack = {
+      attackerId: attacker.id,
+      dRow: Math.sign(row - attacker.row),
+      dCol: Math.sign(col - attacker.col),
+      targetRow: row, targetCol: col,
+    };
+    const atkDef = PIECE_TYPES[attacker.type];
+    const defDef = PIECE_TYPES[defender.type];
+
+    defender.hp -= atkDef.atk;
+    if(defender.hp <= 0){
+      state.lastDefeatedAt = { row: defender.row, col: defender.col };
+      state.pieces = state.pieces.filter(p => p.id !== defender.id);
+      attacker.row = row; attacker.col = col;
+      state.lastMovedId = attacker.id;
+      checkWinAfterRemoval(defender);
+      if(!state.gameOver) switchTurn();
+      return;
+    }
+    state.lastDamagedIds.push(defender.id); // 防御側は生存＝ダメージ演出の対象
+
+    attacker.hp -= defDef.atk;
+    if(attacker.hp <= 0){
+      state.lastDefeatedAt = { row: attacker.row, col: attacker.col };
+      state.pieces = state.pieces.filter(p => p.id !== attacker.id);
+      checkWinAfterRemoval(attacker);
+      if(!state.gameOver) switchTurn();
+      return;
+    }
+    state.lastDamagedIds.push(attacker.id); // 反撃を受けた攻撃側も生存＝ダメージ演出の対象
+
+    // 両者生存：どちらも移動せず、その場にとどまる
+    switchTurn();
+  }
+
+  function checkWinAfterRemoval(removedPiece){
+    if(removedPiece.type === 'KING'){
+      state.gameOver = true;
+      const winner = removedPiece.owner === 'player' ? 'cpu' : 'player';
+      showResult(winner);
+    }
+  }
+
+  function switchTurn(){
+    state.turn = state.turn === 'player' ? 'cpu' : 'player';
+  }
+
+  function showResult(winner){
+    document.getElementById('resultTitle').textContent =
+      winner === 'player' ? 'プレイヤー陣営の勝利！' : 'CPU陣営の勝利！';
+    document.getElementById('resultDesc').textContent = '古代ロボット（王）が撃破されました。';
+    document.getElementById('result-overlay').classList.add('active');
+  }
+
+  function renderLegend(){
+    const legend = document.getElementById('legend');
+    legend.innerHTML = Object.entries(PIECE_TYPES).map(([key, def]) =>
+      `<span class="chip"><span class="mini">${ICONS[key]}</span>${def.label}（HP${def.hp}・ATK${def.atk}）</span>`
+    ).join('');
+  }
+
+  function startGame(){
+    state = { pieces: buildInitialPieces(), turn:'player', selectedId:null, gameOver:false, lastMovedId:null, cpuThinking:false, lastDamagedIds:[], lastAttack:null, lastDefeatedAt:null, lastAnnouncedTurn:null };
+    document.getElementById('result-overlay').classList.remove('active');
+    renderLegend();
+    renderBoard();
+    showScreen('board-screen');
+  }
+
+  function spawnEmbers(){
+    const layer = document.getElementById('embers');
+    const COUNT = 16;
+    for(let i=0; i<COUNT; i++){
+      const e = document.createElement('div');
+      e.className = 'ember';
+      const left = Math.random()*100;
+      const duration = 7 + Math.random()*6;
+      const delay = Math.random()*10;
+      const drift = (Math.random()*40 - 20) + 'px';
+      e.style.left = left + '%';
+      e.style.setProperty('--drift', drift);
+      e.style.animationDuration = duration + 's';
+      e.style.animationDelay = delay + 's';
+      layer.appendChild(e);
+    }
+  }
+
+  // ---- 画面遷移 ----
+  function showScreen(id){
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+  }
+
+  spawnEmbers();
+  document.getElementById('splash').addEventListener('click', () => showScreen('title'));
+  document.getElementById('btnBoard').addEventListener('click', startGame);
+  document.getElementById('btnRestart').addEventListener('click', startGame);
+</script>
+</body>
+</html>
