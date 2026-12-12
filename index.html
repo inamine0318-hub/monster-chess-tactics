@@ -462,7 +462,7 @@
       <div id="board"></div>
     </div>
     <div class="legend" id="legend"></div>
-    <div class="step-note">川マスは「スライム」のみ通行できます。その他の地形（森・岩場・草地）は見た目のみでルールに影響しません。戦闘は「攻撃側が先制→生存した防御側のみ反撃→防御側撃破時のみ攻撃側が移動」方式です。</div>
+    <div class="step-note">川マスは「スライム」のみ通行できます。森の上の駒は受けるダメージ-1（最低1）、岩場に入ったスライド駒はそこで止まります。戦闘は「攻撃側が先制→生存した防御側のみ反撃→防御側撃破時のみ攻撃側が移動」方式です。</div>
   </div>
 
   <div id="result-overlay">
@@ -820,17 +820,17 @@
 
   // CPU自動着手：撃破優先（価値の高い駒を優先）→ ダメージ量 → それ以外はランダムに近い手を選ぶ（部長提案・未確定の簡易AI）
   function scoreMove(piece, move){
-    const atk = PIECE_TYPES[piece.type].atk;
     let score = Math.random() * 0.5; // 同点時のタイブレーク用
     if(move.attack){
       const target = pieceAt(state.pieces, move.row, move.col);
       const defVal = PIECE_VALUE[target.type];
+      const atk = damageTo(target, PIECE_TYPES[piece.type].atk);
       const killsTarget = target.hp <= atk;
       if(killsTarget){
         score += 1000 + defVal * 10;
       } else {
-        score += defVal * 2;
-        const counterDmg = PIECE_TYPES[target.type].atk;
+        score += defVal * 2 + atk;
+        const counterDmg = damageTo(piece, PIECE_TYPES[target.type].atk);
         if(piece.hp - counterDmg <= 0) score -= 500; // 反撃で自分が倒される手は避ける
       }
     } else {
@@ -947,7 +947,7 @@
     const atkDef = PIECE_TYPES[attacker.type];
     const defDef = PIECE_TYPES[defender.type];
 
-    defender.hp -= atkDef.atk;
+    defender.hp -= damageTo(defender, atkDef.atk);
     if(defender.hp <= 0){
       state.lastDefeatedAt = { row: defender.row, col: defender.col };
       state.pieces = state.pieces.filter(p => p.id !== defender.id);
@@ -959,7 +959,7 @@
     }
     state.lastDamagedIds.push(defender.id); // 防御側は生存＝ダメージ演出の対象
 
-    attacker.hp -= defDef.atk;
+    attacker.hp -= damageTo(attacker, defDef.atk);
     if(attacker.hp <= 0){
       state.lastDefeatedAt = { row: attacker.row, col: attacker.col };
       state.pieces = state.pieces.filter(p => p.id !== attacker.id);
