@@ -21,7 +21,7 @@
 //     ※UserPromptSubmit には登録しない。作業途中に届いたユーザーのメッセージでもガードが外れてしまうため。
 //   node codex-audit-stop.js --init-baseline … 現在の状態をベースラインとして記録するだけ（手動）
 
-const { spawnSync } = require('child_process');
+const { spawnSync, spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
@@ -77,6 +77,31 @@ function snapshot(root, stateDir) {
   } finally {
     fs.rmSync(tmpIndex, { force: true });
   }
+}
+
+// 見える化 1: Windows の通知（右下のバルーン/トースト）。監査の進行を妨げないよう切り離して実行する
+function notify(title, body) {
+  if (process.platform !== 'win32' || process.env.CODEX_AUDIT_NO_NOTIFY) return;
+  try {
+    const q = s => String(s).replace(/'/g, "''").slice(0, 240);
+    const ps = `Add-Type -AssemblyName System.Windows.Forms; Add-Type -AssemblyName System.Drawing;
+$n = New-Object System.Windows.Forms.NotifyIcon; $n.Icon = [System.Drawing.SystemIcons]::Information; $n.Visible = $true;
+$n.ShowBalloonTip(10000, '${q(title)}', '${q(body)}', [System.Windows.Forms.ToolTipIcon]::Info); Start-Sleep -Seconds 11; $n.Dispose()`;
+    const enc = Buffer.from(ps, 'utf16le').toString('base64');
+    spawn('powershell.exe', ['-NoProfile', '-WindowStyle', 'Hidden', '-EncodedCommand', enc],
+      { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  } catch {}
+}
+
+// 見える化 2: プロジェクト直下の監査ログ（新しい順に追記。.gitignore 対象）
+function appendLog(root, entry) {
+  try {
+    const file = path.join(root, 'codex-audit-log.md');
+    const head = '# Codex 自動監査ログ（新しい順）\n\n自動生成。Claude Code の作業終了時に Codex（読み取り専用）が監査した結果。\n\n';
+    let body = '';
+    try { body = fs.readFileSync(file, 'utf8').replace(head, ''); } catch {}
+    fs.writeFileSync(file, head + entry + '\n---\n\n' + body);
+  } catch {}
 }
 
 function readText(file) {
@@ -305,8 +330,11 @@ function stop(input) {
 
     const codex = findCodex();
     fs.rmSync(p.outFile, { force: true });
+    const fileCount = names ? names.split('\n').length : 0;
+    notify('Codex部長：監査を開始しました', `${mode === 'reaudit' ? `再監査 ${round}/${MAX_REAUDITS}` : '監査'}・変更ファイル ${fileCount} 件（読み取り専用）`);
     const r = spawnSync(`"${codex}"`, [
-      'exec', '--sandbox', 'read-only', '--ephemeral', '--color', 'never',
+      // 見える化 3: --ephemeral を付けず、監査セッションを Codex 側の履歴（~/.codex/sessions）にも残す
+      'exec', '--sandbox', 'read-only', '--color', 'never',
       '-C', `"${p.root}"`, '-o', `"${p.outFile}"`, '-',
     ], {
       cwd: p.root, shell: true, timeout: CODEX_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024,
@@ -359,6 +387,9 @@ ${claudeReview(last, current)}`;
     }
 
     const title = mode === 'reaudit' ? `再監査 ${st.reaudits}/${MAX_REAUDITS}` : '監査';
+    const stamp = new Date().toLocaleString('ja-JP');
+    notify(`Codex部長：${title}完了`, `判定 ${verdict === 'unknown' ? '不明' : verdict}${tampered ? '（⚠ 監査中に作業ツリーが変化）' : ''}・結果は Claude Code の会話と codex-audit-log.md に表示`);
+    appendLog(p.root, `## ${stamp}　${title}　判定: ${verdict === 'unknown' ? '不明' : verdict}\n\n変更（${last.slice(0, 7)} → ${current.slice(0, 7)}）:\n\n\`\`\`\n${names}\n\`\`\`\n\n${report}\n`);
     result = {
       decision: 'block',
       reason:
@@ -375,6 +406,8 @@ Claude への指示: このレポートをユーザーに提示すること。${
     };
   } catch (e) {
     if (mode === 'initial') fs.writeFileSync(p.failedFile, current + '\n');
+    notify('Codex部長：監査に失敗しました', String(e.message).split('\n')[0]);
+    appendLog(p.root, `## ${new Date().toLocaleString('ja-JP')}　監査失敗\n\n理由: ${e.message}\n`);
     st.lastReport = '';
     st.active = false;
     save();
