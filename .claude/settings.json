@@ -1,0 +1,28 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/codex-audit-stop.js\"",
+            "timeout": 900,
+            "statusMessage": "Codex（品質保証本部長）が変更を監査中…"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/codex-audit-stop.js\" --guard",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}
