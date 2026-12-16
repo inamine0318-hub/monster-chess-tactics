@@ -17,6 +17,7 @@
     fx:null,            // 直前の一手の演出（1回だけ再生）
     focus:{ row:N-1, col:3 }, // キーボード操作中のマス
     notice:'',
+    fxSerial:0,         // 演出の通し番号（同じ見た目の演出でも再生し直すため）
   };
   try { const lv = localStorage.getItem(LEVEL_KEY); if(window.AI.LEVELS[lv]) ui.level = lv; } catch (e) {}
 
@@ -46,31 +47,74 @@
   function sideName(owner){ return owner === 'player' ? '自軍' : 'CPU'; }
 
   // ---- 盤面の描画 ----
-  function renderBoard(){
+  // マスの要素は最初に1回だけ作って使い回し、中身（HTML）が変わったマスだけ書き換える。
+  // （毎回 36 マス・約 760 要素を作り直すと、クリックのたびにスタイル再計算と描画が重くなり、
+  //   駒の待機モーションも毎回最初からやり直しになるため）
+  let cellEls = null;
+
+  function ensureBoard(){
+    if(cellEls) return;
     const board = $('board');
-    const hadFocus = board.contains(document.activeElement);
     board.innerHTML = '';
+    cellEls = [];
+    for(let r=0; r<N; r++){
+      for(let c=0; c<N; c++){
+        const cell = document.createElement('div');
+        cell.dataset.row = r; cell.dataset.col = c;
+        cell.setAttribute('role', 'button');
+        cell._html = null;
+        board.appendChild(cell);
+        cellEls.push(cell);
+      }
+    }
+    // イベントは盤面にまとめて1つ（マスごとに付け直さない）
+    const cellOf = (e) => e.target.closest && e.target.closest('#board .cell');
+    board.addEventListener('click', (e) => { const cell = cellOf(e); if(cell) onCellClick(Number(cell.dataset.row), Number(cell.dataset.col)); });
+    board.addEventListener('keydown', (e) => { const cell = cellOf(e); if(cell) onCellKey(e, Number(cell.dataset.row), Number(cell.dataset.col)); });
+  }
+
+  function pieceHTML(p, fx){
+    const def = R.PIECE_TYPES[p.type];
+    const figureAnim = p.id===fx.movedId ? 'just-landed'
+      : (fx.attack && fx.attack.attackerId===p.id) ? 'lunge'
+      : (fx.damagedIds.includes(p.id) ? 'figure-shake' : '');
+    const cls = 'piece ' + p.owner + (def.special ? ' special' : '') + (p.id===ui.selectedId ? ' selected' : '')
+      + (figureAnim ? ' '+figureAnim : '') + (fx.damagedIds.includes(p.id) ? ' hp-hit' : '')
+      + ' type-' + p.type.toLowerCase();
+    let style = '--bob-delay:' + (-(p.id * 0.37) % 2.4).toFixed(2) + 's';
+    if(figureAnim === 'lunge') style += ';--lx:' + (fx.attack.dCol * 7) + ';--ly:' + (fx.attack.dRow * 7);
+    const title = sideName(p.owner) + '：' + def.label + '（HP'+p.hp+' / ATK'+def.atk+'）';
+    return '<div class="'+cls+'" data-pid="'+p.id+'" style="'+style+'" title="'+title+'">'
+      + '<div class="figure-base"></div>'
+      + '<div class="figure">'+ICONS[p.type]+'</div>'
+      + buildLifeBadge(p, def)
+      + '</div>';
+  }
+
+  const DEFEAT_FX = '<div class="defeat-fx"><div class="burst"></div>' + [0,60,120,180,240,300].map(angle =>
+    '<div class="shard-wrap" style="transform:rotate('+angle+'deg)"><div class="shard"></div></div>'
+  ).join('') + '</div>';
+
+  function renderBoard(){
+    ensureBoard();
+    const board = $('board');
     const selected = game.pieces.find(p => p.id === ui.selectedId) || null;
     const legal = selected ? R.getLegalMoves(selected, game.pieces) : [];
     const fx = ui.fx || { movedId:null, attack:null, damagedIds:[], defeatedAt:null, hits:[] };
     const playerCanAct = game.turn === 'player' && !game.gameOver;
+    // 手番の表示（台座の発光・待機モーション）は盤面のクラスで切り替える＝手番交代で駒を作り直さない
+    board.classList.toggle('turn-player', playerCanAct);
+    board.classList.toggle('turn-cpu', game.turn === 'cpu' && !game.gameOver);
 
     for(let r=0; r<N; r++){
       for(let c=0; c<N; c++){
+        const cell = cellEls[r*N + c];
         const terrainKey = R.TERRAIN_MAP[r][c];
-        const cell = document.createElement('div');
-        cell.className = 'cell terrain-' + terrainKey;
-        const terrainText = R.TERRAIN_LABEL[terrainKey] + '：' + R.TERRAIN_EFFECT[terrainKey];
-        cell.title = terrainText;
-        cell.dataset.row = r; cell.dataset.col = c;
-        cell.setAttribute('role', 'button');
-        cell.tabIndex = (r === ui.focus.row && c === ui.focus.col) ? 0 : -1;
+        let cls = 'cell terrain-' + terrainKey;
+        let title = R.TERRAIN_LABEL[terrainKey] + '：' + R.TERRAIN_EFFECT[terrainKey];
         let aria = (r+1) + '行' + (c+1) + '列、' + R.TERRAIN_LABEL[terrainKey];
-
-        const mark = document.createElement('div');
-        mark.className = 'mark';
-        mark.innerHTML = TERRAIN_ICONS[terrainKey];
-        cell.appendChild(mark);
+        let html = '<div class="mark">' + TERRAIN_ICONS[terrainKey] + '</div>';
+        let hasFx = false;
 
         const p = R.pieceAt(game.pieces, r, c);
         if(p){
@@ -80,84 +124,56 @@
 
         const legalHere = legal.find(m => m.row===r && m.col===c);
         if(legalHere){
-          cell.classList.add(legalHere.attack ? 'legal-attack' : 'legal-move');
-          const tag = document.createElement('div');
           if(legalHere.attack){
             const dmg = R.damageTo(p, R.PIECE_TYPES[selected.type].atk);
-            tag.className = 'legal-tag attack';
-            tag.textContent = '⚔ 攻撃 -' + dmg;
-            cell.title = '攻撃できます（与ダメージ' + dmg + '）／' + cell.title;
+            cls += ' legal-attack';
+            html += '<div class="legal-tag attack">⚔ 攻撃 -' + dmg + '</div>';
+            title = '攻撃できます（与ダメージ' + dmg + '）／' + title;
             aria += '、攻撃できます（与ダメージ' + dmg + '）';
           } else {
-            tag.className = 'legal-tag move';
-            tag.textContent = '● 移動';
-            cell.title = '移動できます／' + cell.title;
+            cls += ' legal-move';
+            html += '<div class="legal-tag move">● 移動</div>';
+            title = '移動できます／' + title;
             aria += '、移動できます';
           }
-          cell.appendChild(tag);
         }
 
         if(p){
-          const def = R.PIECE_TYPES[p.type];
-          const piece = document.createElement('div');
-          const figureAnim = p.id===fx.movedId ? 'just-landed'
-            : (fx.attack && fx.attack.attackerId===p.id) ? 'lunge'
-            : (fx.damagedIds.includes(p.id) ? 'figure-shake' : '');
-          piece.className = 'piece ' + p.owner + (def.special ? ' special' : '') + (p.id===ui.selectedId ? ' selected' : '') + (figureAnim ? ' '+figureAnim : '') + (p.owner===game.turn && !game.gameOver ? ' active-turn' : '') + (fx.damagedIds.includes(p.id) ? ' hp-hit' : '');
-          piece.dataset.pid = p.id;
-          piece.classList.add('type-' + p.type.toLowerCase());
-          piece.style.setProperty('--bob-delay', (-(p.id * 0.37) % 2.4).toFixed(2) + 's');
-          piece.title = sideName(p.owner) + '：' + def.label + '（HP'+p.hp+' / ATK'+def.atk+'）';
-          piece.innerHTML =
-            '<div class="figure-base"></div>' +
-            '<div class="figure">'+ICONS[p.type]+'</div>' +
-            buildLifeBadge(p, def);
-          if(figureAnim === 'lunge'){
-            piece.style.setProperty('--lx', fx.attack.dCol * 7);
-            piece.style.setProperty('--ly', fx.attack.dRow * 7);
-          }
-          cell.appendChild(piece);
-          if(p.id === ui.selectedId){ cell.classList.add('selected-cell'); aria += '、選択中'; }
-          if(p.owner === 'player' && playerCanAct) cell.classList.add('selectable');
+          html += pieceHTML(p, fx);
+          if(p.id===fx.movedId || fx.damagedIds.includes(p.id) || (fx.attack && fx.attack.attackerId===p.id)) hasFx = true;
+          if(p.id === ui.selectedId){ cls += ' selected-cell'; aria += '、選択中'; }
+          if(p.owner === 'player' && playerCanAct) cls += ' selectable';
         } else if(fx.defeatedAt && fx.defeatedAt.row===r && fx.defeatedAt.col===c){
-          const burst = document.createElement('div');
-          burst.className = 'defeat-fx';
-          burst.innerHTML = '<div class="burst"></div>' + [0,60,120,180,240,300].map(angle =>
-            '<div class="shard-wrap" style="transform:rotate('+angle+'deg)"><div class="shard"></div></div>'
-          ).join('');
-          cell.appendChild(burst);
+          html += DEFEAT_FX;
+          hasFx = true;
         }
         if(fx.attack && fx.attack.targetRow===r && fx.attack.targetCol===c){
-          const flash = document.createElement('div');
-          flash.className = 'impact-flash';
-          cell.appendChild(flash);
+          html += '<div class="impact-flash"></div>';
+          hasFx = true;
         }
         const trail = ui.lastTrail;
         if(trail){
           const isFrom = trail.from.row===r && trail.from.col===c;
           const isTo = trail.to.row===r && trail.to.col===c;
-          if(isFrom || isTo){
-            const tm = document.createElement('div');
-            tm.className = 'trail-mark ' + (isTo ? 'to ' : 'from ') + trail.owner;
-            cell.appendChild(tm);
-          }
+          if(isFrom || isTo) html += '<div class="trail-mark ' + (isTo ? 'to ' : 'from ') + trail.owner + '"></div>';
         }
         fx.hits.filter(h => h.row===r && h.col===c).forEach(h => {
-          const pop = document.createElement('div');
-          pop.className = 'dmg-pop' + (h.kind === 'dmg' ? '' : ' ' + h.kind);
-          pop.textContent = h.text;
-          cell.appendChild(pop);
+          html += '<div class="dmg-pop' + (h.kind === 'dmg' ? '' : ' ' + h.kind) + '">' + h.text + '</div>';
+          hasFx = true;
         });
+        // 演出は毎回再生したいので、演出のあるマスには通し番号を入れて必ず書き換える
+        if(hasFx) html += '<!--fx' + ui.fxSerial + '-->';
 
-        cell.setAttribute('aria-label', aria);
-        cell.addEventListener('click', () => onCellClick(r, c));
-        cell.addEventListener('keydown', (e) => onCellKey(e, r, c));
-        board.appendChild(cell);
+        if(cell.className !== cls) cell.className = cls;
+        if(cell.title !== title) cell.title = title;
+        if(cell.getAttribute('aria-label') !== aria) cell.setAttribute('aria-label', aria);
+        const tab = (r === ui.focus.row && c === ui.focus.col) ? 0 : -1;
+        if(cell.tabIndex !== tab) cell.tabIndex = tab;
+        if(cell._html !== html){ cell.innerHTML = html; cell._html = html; }
       }
     }
     updateTurnUI();
     updateControls();
-    if(hadFocus) focusCell(ui.focus.row, ui.focus.col);
     scheduleCpu();
   }
 
@@ -275,6 +291,7 @@
     ui.selectedId = null;
     ui.lastTrail = { from:ev.from, to:ev.to, owner:ev.owner };
     ui.fx = fxFromEvent(ev);
+    ui.fxSerial += 1;
     window.Sound.play(soundFor(ev));
     resolveAutoPass();
     renderBoard();
@@ -477,6 +494,7 @@
     showTerrainInfo(null);
     renderBoard();
     showScreen('board-screen');
+    window.Sound.warmUp();
   }
 
   function showScreen(id){

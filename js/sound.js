@@ -47,6 +47,22 @@
   };
 
   root.Sound = {
+    // AudioContext の生成は数百ms かかることがあるので、最初の効果音の直前ではなく
+    // 画面切り替えの裏で先に済ませておく（盤面での最初のクリックが引っかからないように）
+    warmUp(){
+      if(!enabled || ctx) return;
+      setTimeout(() => {
+        try {
+          const a = audio();
+          if(!a) return;
+          // 無音を一度鳴らして、音声出力の立ち上げもここで済ませる
+          const src = a.createBufferSource();
+          src.buffer = a.createBuffer(1, 1, a.sampleRate);
+          src.connect(a.destination);
+          src.start();
+        } catch (e) {}
+      }, 0);
+    },
     play(name){
       if(!enabled || !SOUNDS[name]) return;
       try { SOUNDS[name](); } catch (e) {}

@@ -21,7 +21,7 @@ html,body{
 /* ---- 燐光パーティクル（全画面共通・背景演出） ---- */
 #embers{position:fixed; inset:0; z-index:0; pointer-events:none; overflow:hidden;}
 #embers .ember{
-  position:absolute; bottom:-10px;
+  position:absolute; bottom:-10px; will-change:transform, opacity;
   width:4px; height:4px; border-radius:50%;
   background:radial-gradient(circle, #ffe9b0, #f4c95d 60%, transparent);
   box-shadow:0 0 6px 2px rgba(244,201,93,.5);
@@ -180,14 +180,15 @@ html,body{
   mix-blend-mode:multiply; pointer-events:none;
 }
 .terrain-river::after{
-  content:''; position:absolute; inset:0;
+  content:''; position:absolute; top:0; bottom:0; left:-28px; width:calc(100% + 28px);
+  will-change:transform;
   background:
     repeating-linear-gradient(90deg, rgba(255,255,255,.18) 0 5px, transparent 5px 20px),
     repeating-linear-gradient(90deg, rgba(255,255,255,.08) 3px 8px, transparent 8px 24px);
   animation:riverFlow 3.2s linear infinite;
   pointer-events:none;
 }
-@keyframes riverFlow{0%{background-position-x:0;}100%{background-position-x:28px;}}
+@keyframes riverFlow{0%{transform:translateX(0);}100%{transform:translateX(28px);}}
 
 /* ---- 駒：台座(ベース)の上に立つミニチュア・フィギュア（陣営カラー3階調＋差し色） ---- */
 .piece{
@@ -217,15 +218,16 @@ html,body{
   z-index:0;
   transition:transform .18s ease, box-shadow .25s ease;
 }
-.piece.active-turn .figure-base{ animation:baseGlowPulse 1.3s ease-in-out infinite; }
-@keyframes baseGlowPulse{
-  0%,100%{ box-shadow:
-    inset 0 2px 2px rgba(255,255,255,.22), inset 0 -4px 5px rgba(0,0,0,.6),
-    0 0 0 2px var(--t2), 0 0 9px 2px var(--t2), 0 4px 7px rgba(0,0,0,.55); }
-  50%{ box-shadow:
-    inset 0 2px 2px rgba(255,255,255,.22), inset 0 -4px 5px rgba(0,0,0,.6),
-    0 0 0 2px var(--t1), 0 0 18px 7px var(--t1), 0 4px 7px rgba(0,0,0,.55); }
+/* 手番側の台座の脈動発光：描き直しの重い box-shadow ではなく、発光レイヤーの opacity だけを動かす */
+.piece .figure-base::before{
+  content:''; position:absolute; inset:0; border-radius:50%; pointer-events:none;
+  box-shadow:0 0 0 2px var(--t1), 0 0 18px 7px var(--t1);
+  opacity:0; will-change:opacity;
 }
+#board.turn-player .piece.player .figure-base::before,
+#board.turn-cpu .piece.cpu .figure-base::before{ animation:baseGlowPulse 1.3s ease-in-out infinite; }
+.piece.selected .figure-base::before{ animation:none !important; opacity:0; }
+@keyframes baseGlowPulse{ 0%,100%{ opacity:0; } 50%{ opacity:1; } }
 .piece.selected .figure-base{
   transform:translateX(-50%) scale(.62);
   box-shadow:
@@ -233,7 +235,7 @@ html,body{
     0 0 0 2px #fffbe8, 0 0 16px 6px #fffbe8, 0 4px 7px rgba(0,0,0,.55);
 }
 .piece .figure{
-  position:relative; z-index:1;
+  position:relative; z-index:1; will-change:transform;
   width:74%; height:92%;
   margin-bottom:6%;
   transition:transform .18s ease;
@@ -242,11 +244,7 @@ html,body{
   filter:drop-shadow(0 0 1.6px #fff) drop-shadow(0 0 1.6px #fff) drop-shadow(0 3px 4px rgba(0,0,0,.45));
 }
 .piece.special .figure svg{
-  animation:figureGlow 2.2s ease-in-out infinite;
-}
-@keyframes figureGlow{
-  0%,100%{ filter:drop-shadow(0 0 1.6px #fff) drop-shadow(0 0 4px rgba(244,201,93,.6)) drop-shadow(0 3px 4px rgba(0,0,0,.45)); }
-  50%{ filter:drop-shadow(0 0 1.6px #fff) drop-shadow(0 0 10px rgba(244,201,93,1)) drop-shadow(0 3px 4px rgba(0,0,0,.45)); }
+  filter:drop-shadow(0 0 1.6px #fff) drop-shadow(0 0 6px rgba(244,201,93,.8)) drop-shadow(0 3px 4px rgba(0,0,0,.45));
 }
 .piece.selected .figure{ transform:translateY(-7px); }
 .piece.selected .figure svg{ filter:drop-shadow(0 0 2px #fff) drop-shadow(0 0 7px #fffbe8) drop-shadow(0 6px 5px rgba(0,0,0,.45)); }
@@ -524,10 +522,12 @@ html,body{
   background:radial-gradient(circle, color-mix(in srgb, var(--t1) 45%, transparent), transparent 68%);
   opacity:.55;
 }
-.piece.special .figure::before{ opacity:.85; }
+.piece.special .figure::before{ opacity:.85; animation:haloPulse 2.2s ease-in-out infinite; will-change:opacity; }
+@keyframes haloPulse{ 0%,100%{ opacity:.55; } 50%{ opacity:1; } }
 
 /* 待機モーション：手番側の駒がゆっくり呼吸する（演出中・選択中は除外） */
-.piece.active-turn:not(.selected):not(.just-landed):not(.lunge):not(.figure-shake) .figure{
+#board.turn-player .piece.player:not(.selected):not(.just-landed):not(.lunge):not(.figure-shake) .figure,
+#board.turn-cpu .piece.cpu:not(.selected):not(.just-landed):not(.lunge):not(.figure-shake) .figure{
   animation:idleBob 2.4s ease-in-out infinite; animation-delay:var(--bob-delay,0s);
 }
 @keyframes idleBob{ 0%,100%{ transform:translateY(0); } 50%{ transform:translateY(-2.5px); } }
@@ -543,7 +543,7 @@ html,body{
 
 /* 操作できる駒はホバーで少し持ち上がる */
 /* 待機モーション（上の idleBob ルール）より詳細度を高くして上書きする。演出中の駒は除外 */
-.cell.selectable:hover .piece.active-turn:not(.selected):not(.just-landed):not(.lunge):not(.figure-shake) .figure{ transform:translateY(-4px); animation:none; }
+#board.turn-player .cell.selectable:hover .piece.player:not(.selected):not(.just-landed):not(.lunge):not(.figure-shake) .figure{ transform:translateY(-4px); animation:none; }
 
 /* HP の盾に光沢 */
 .piece .life-badge::after{
@@ -591,7 +591,7 @@ html,body{
 @media (prefers-reduced-motion: reduce){
   #embers, .terrain-river::after{ animation:none !important; display:none; }
   .cell.legal-move::after, .cell.legal-attack,
-  .piece.active-turn .figure-base, .piece.special .figure svg, .piece .figure,
+  .piece .figure-base::before, .piece.special .figure::before, .piece .figure,
   #turn-banner.side-cpu::after, .dmg-pop,
   #splash img, #splash .tap, .life-badge.crit .shield-fill{ animation:none !important; }
   .screen, #result-overlay, #result-overlay .plaque{ transition:none !important; }
