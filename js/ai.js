@@ -42,7 +42,7 @@
     const out = [];
     for(const p of g.pieces){
       if(p.owner !== g.turn) continue;
-      for(const m of R.getLegalMoves(p, g.pieces)) out.push({ pieceId:p.id, row:m.row, col:m.col, attack:m.attack });
+      for(const m of R.getLegalMoves(p, g.pieces, g.terrain)) out.push({ pieceId:p.id, row:m.row, col:m.col, attack:m.attack });
     }
     // 攻撃手を先に調べると枝刈りが効きやすい
     out.sort((a,b) => (b.attack ? 1 : 0) - (a.attack ? 1 : 0));

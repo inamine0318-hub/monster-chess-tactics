@@ -123,17 +123,20 @@
     ensureBoard();
     const board = $('board');
     const selected = game.pieces.find(p => p.id === ui.selectedId) || null;
-    const legal = selected ? R.getLegalMoves(selected, game.pieces) : [];
+    const legal = selected ? R.getLegalMoves(selected, game.pieces, game.terrain) : [];
     const fx = ui.fx || { movedId:null, attack:null, damagedIds:[], defeatedAt:null, hits:[], mineAt:null, healAt:null };
     const playerCanAct = game.turn === 'player' && !game.gameOver;
     // 手番の表示（台座の発光・待機モーション）は盤面のクラスで切り替える＝手番交代で駒を作り直さない
     board.classList.toggle('turn-player', playerCanAct);
     board.classList.toggle('turn-cpu', game.turn === 'cpu' && !game.gameOver);
+    // フィールドごとの色合い（見た目だけ）：盤の枠に field-◯◯ クラスを付ける
+    const frame = $('board-frame');
+    for(const k of R.FIELD_KEYS) frame.classList.toggle('field-' + k, game.field === k);
 
     for(let r=0; r<N; r++){
       for(let c=0; c<N; c++){
         const cell = cellEls[r*N + c];
-        const terrainKey = R.TERRAIN_MAP[r][c];
+        const terrainKey = R.terrainOf(game)[r][c];
         let cls = 'cell terrain-' + terrainKey;
         let title = R.TERRAIN_LABEL[terrainKey] + '：' + R.TERRAIN_EFFECT[terrainKey];
         let aria = (r+1) + '行' + (c+1) + '列、' + R.TERRAIN_LABEL[terrainKey];
@@ -151,7 +154,7 @@
         const legalHere = legal.find(m => m.row===r && m.col===c);
         if(legalHere){
           if(legalHere.attack){
-            const dmg = R.damageTo(p, R.PIECE_TYPES[selected.type].atk);
+            const dmg = R.attackDamage(selected, p, game.terrain);
             cls += ' legal-attack';
             html += '<div class="legal-tag attack">⚔ 攻撃 -' + dmg + '</div>';
             title = '攻撃できます（与ダメージ' + dmg + '）／' + title;
@@ -218,7 +221,8 @@
     $('tagCpu').textContent = 'CPU陣営・残り' + game.pieces.filter(p => p.owner==='cpu').length;
     $('tagPlayer').textContent = 'プレイヤー陣営・残り' + game.pieces.filter(p => p.owner==='player').length;
     const turnNo = Math.min(R.MAX_TURNS_PER_SIDE, Math.floor(game.ply / 2) + 1);
-    $('hudCenter').textContent = 'ターン ' + turnNo + ' / ' + R.MAX_TURNS_PER_SIDE + '・' + window.AI.LEVELS[ui.level].label;
+    $('hudCenter').textContent = R.FIELDS[game.field] ? R.FIELDS[game.field].label + '・ターン ' + turnNo + ' / ' + R.MAX_TURNS_PER_SIDE + '・' + window.AI.LEVELS[ui.level].label
+      : 'ターン ' + turnNo + ' / ' + R.MAX_TURNS_PER_SIDE + '・' + window.AI.LEVELS[ui.level].label;
 
     const banner = $('turn-banner');
     banner.classList.toggle('side-player', game.turn==='player' && playing);
@@ -302,7 +306,7 @@
         fx.hits.push(ev.defenderBlocked
           ? { row:ev.to.row, col:ev.to.col, text:'🛡 防御！', kind:'block' }
           : { row:ev.to.row, col:ev.to.col, text:'-' + ev.dmgToDefender, kind:'dmg' });
-        if(!ev.defeated){ // 反撃を受けた攻撃側も生存
+        if(!ev.defeated && !ev.ranged){ // 反撃を受けた攻撃側も生存（弓兵の射撃は反撃なし）
           fx.damagedIds.push(ev.attackerId);
           fx.hits.push(ev.attackerBlocked
             ? { row:ev.from.row, col:ev.from.col, text:'🛡 防御！', kind:'block' }
@@ -345,7 +349,7 @@
 
   // 手番の側に動かせる駒がなければパス（両陣営とも動けなければ rules.js が引き分けにする）
   function resolveAutoPass(){
-    for(let i=0; i<2 && !game.gameOver && !R.hasAnyLegalMove(game.pieces, game.turn); i++){
+    for(let i=0; i<2 && !game.gameOver && !R.hasAnyLegalMove(game.pieces, game.turn, game.terrain); i++){
       const who = game.turn;
       R.passTurn(game);
       ui.notice = (who === 'player' ? 'あなた' : 'CPU') + 'は動かせる駒がないため、手番をパスしました';
@@ -405,7 +409,7 @@
       el.textContent = 'マスを選ぶと、その地形の効果を確認できます';
       return;
     }
-    const key = R.TERRAIN_MAP[r][c];
+    const key = R.terrainOf(game)[r][c];
     el.classList.toggle('has-effect', key !== 'grass');
     el.innerHTML = '<span class="ti-icon">'+TERRAIN_ICONS[key]+'</span><span><b>'+R.TERRAIN_LABEL[key]+'</b>：'+R.TERRAIN_EFFECT[key]+'</span>';
   }
@@ -419,7 +423,7 @@
     const selected = game.pieces.find(p => p.id === ui.selectedId) || null;
 
     if(selected){
-      const target = R.getLegalMoves(selected, game.pieces).find(m => m.row===r && m.col===c);
+      const target = R.getLegalMoves(selected, game.pieces, game.terrain).find(m => m.row===r && m.col===c);
       if(target){
         ui.history.push(R.cloneGame(game));
         commitMove(selected.id, r, c);
@@ -527,6 +531,11 @@
       + '<h3>戦闘</h3><ul>'
       +   '<li>攻撃側が先に攻撃し、生き残った防御側だけが反撃します。</li>'
       +   '<li>防御側を倒したときだけ、攻撃側がそのマスへ進みます。</li>'
+      +   '<li><b>弓兵</b>の射撃は離れたマスへの攻撃なので反撃を受けず、倒しても弓兵は動きません。</li>'
+      + '</ul>'
+      + '<h3>フィールド <span class="tentative">（地形の並びは仮）</span></h3><ul>'
+      +   R.FIELD_KEYS.map(k => '<li><b>'+R.FIELDS[k].label+'</b>：'+R.FIELDS[k].text+'</li>').join('')
+      +   '<li>対局ごとに、この中からランダムに選ばれます。</li>'
       + '</ul>'
       + '<h3>駒</h3><table>'+rows+'</table>'
       + '<h3>地形</h3><ul>'+terrain+'</ul>'
@@ -584,8 +593,9 @@
   function startGame(){
     cancelCpu();
     game = R.createGame();
-    ui.selectedId = null; ui.history = []; ui.lastTrail = null; ui.fx = null; ui.notice = '';
-    ui.lastAnnouncedTurn = null; ui.focus = { row:N-1, col:3 };
+    ui.selectedId = null; ui.history = []; ui.lastTrail = null; ui.fx = null;
+    ui.notice = '今回のフィールド：' + R.FIELDS[game.field].label + '（' + R.FIELDS[game.field].text + '）';
+    ui.lastAnnouncedTurn = null; ui.focus = { row:N-1, col:4 };
     $('result-overlay').classList.remove('active');
     showTerrainInfo(null);
     renderBoard();

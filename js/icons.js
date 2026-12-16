@@ -108,10 +108,46 @@ const ICONS = {
     + '<circle cx="10" cy="20.8" r="0.6" fill="'+WHITE+'" stroke="none"/><circle cx="15.2" cy="20.8" r="0.6" fill="'+WHITE+'" stroke="none"/>'
     + '<path d="M10.4 25.6 Q12 27 13.6 25.6" fill="none" stroke="'+DARK+'" stroke-width="0.7"/>'
     + '</svg>',
+  // 弓兵：フード付きマント・大きな長弓・背中の矢筒
+  ARCHER: SVG_OPEN
+    + '<ellipse cx="12" cy="31.6" rx="7.4" ry="2.4" fill="'+SHADOW+'" stroke="none"/>'
+    + '<path d="M15.6 10.6 L18.6 9.4 L19.4 18 L16.6 18.6 Z" fill="'+T3+'"/>'
+    + '<path d="M16.4 9.6 L16.8 6.6 M17.6 9.2 L18.4 6.4 M18.6 9 L19.8 6.6" fill="none" stroke="'+STEEL_L+'" stroke-width="0.8"/>'
+    + '<path d="M9.4 26.4 L8.8 30.8 L11 30.8 L11.4 26.4 Z" fill="'+T3+'"/><path d="M12.6 26.4 L13 30.8 L15.2 30.8 L14.6 26.4 Z" fill="'+T3+'"/>'
+    + '<path d="M7.4 27 C6.8 22 7.4 17 8.6 14.4 L15.4 14.4 C16.6 17 17.2 22 16.6 27 Z" fill="'+T2+'"/>'
+    + '<path d="M9.4 15 L12 24 L14.6 15 Z" fill="'+T1+'"/>'
+    + '<path d="M7.6 21.4 L16.4 21.4 L16.4 22.8 L7.6 22.8 Z" fill="'+METAL3+'"/>'
+    + '<path d="M7.6 14.6 C7.2 10 9 6.4 12 6.2 C15 6.4 16.8 10 16.4 14.6 C15 15.6 9 15.6 7.6 14.6 Z" fill="'+T2+'"/>'
+    + '<path d="M9.4 13.4 C9.4 10.6 10.4 9 12 9 C13.6 9 14.6 10.6 14.6 13.4 C13.4 14.2 10.6 14.2 9.4 13.4 Z" fill="#f2d3b3"/>'
+    + '<ellipse cx="10.9" cy="11.6" rx="0.55" ry="0.75" fill="'+DARK+'" stroke="none"/><ellipse cx="13.1" cy="11.6" rx="0.55" ry="0.75" fill="'+DARK+'" stroke="none"/>'
+    + '<path d="M4.6 5 C1 10.4 1 21.2 4.6 26.6" fill="none" stroke="'+GOLD+'" stroke-width="1.6"/>'
+    + '<path d="M4.6 5 C1 10.4 1 21.2 4.6 26.6" fill="none" stroke="'+DARK+'" stroke-width="0.4"/>'
+    + '<path d="M4.6 5 L4.6 26.6" fill="none" stroke="'+WHITE+'" stroke-width="0.4"/>'
+    + '<path d="M4 15.8 L11 15.8" fill="none" stroke="'+STEEL_D+'" stroke-width="0.7"/><path d="M2.8 15.8 L4.4 14.8 L4.4 16.8 Z" fill="'+STEEL_L+'"/>'
+    + '<circle cx="8.6" cy="16" r="1.3" fill="#f2d3b3"/>'
+    + '</svg>',
+  // ワイバーン：大きく広げた翼・長い首と角・尻尾
+  WYVERN: SVG_OPEN
+    + '<ellipse cx="12" cy="31.6" rx="8" ry="2.4" fill="'+SHADOW+'" stroke="none"/>'
+    + '<path d="M9.6 17 C6 10 2.4 8.4 0.4 9.2 C1.6 10.4 1.4 11.6 0.6 12.6 C2 12.4 2.6 13.6 2 15 C3.6 14.4 4.4 15.6 4 17.2 C5.8 16.4 7.6 17.4 8.4 19.4 Z" fill="'+T3+'"/>'
+    + '<path d="M14.4 17 C18 10 21.6 8.4 23.6 9.2 C22.4 10.4 22.6 11.6 23.4 12.6 C22 12.4 21.4 13.6 22 15 C20.4 14.4 19.6 15.6 20 17.2 C18.2 16.4 16.4 17.4 15.6 19.4 Z" fill="'+T3+'"/>'
+    + '<path d="M9.6 17 C6 10 2.4 8.4 0.4 9.2 L8.4 19.4" fill="none" stroke="'+T1+'" stroke-width="0.5" opacity="0.8"/>'
+    + '<path d="M14.4 17 C18 10 21.6 8.4 23.6 9.2 L15.6 19.4" fill="none" stroke="'+T1+'" stroke-width="0.5" opacity="0.8"/>'
+    + '<path d="M15.4 27 C18.6 27.6 20.6 26.4 21.6 24 C20.8 24.6 19.6 24.6 19.4 23.8 C18.8 25.4 17.2 25.8 15.6 25.2 Z" fill="'+T2+'"/>'
+    + '<path d="M8.6 27.6 L8 30.8 L10.4 30.8 L10.6 27.6 Z M13.4 27.6 L13.6 30.8 L16 30.8 L15.4 27.6 Z" fill="'+T3+'"/>'
+    + '<path d="M7.4 27.8 C6.8 23.4 8 19.2 12 18.6 C16 19.2 17.2 23.4 16.6 27.8 Z" fill="'+T2+'"/>'
+    + '<path d="M10 20.4 C11.2 19.8 12.8 19.8 14 20.4 L13.4 27.4 L10.6 27.4 Z" fill="'+T1+'"/>'
+    + '<path d="M10.6 19.6 C10.2 15.6 10.8 12.4 12 10.8 C13.2 12.4 13.8 15.6 13.4 19.6 Z" fill="'+T2+'"/>'
+    + '<path d="M9 9.4 C9 7 10.4 5.4 12.2 5.4 C14.4 5.4 16.2 6.8 16.6 8.8 L15.2 10.4 C14 11.4 10.6 11.6 9 9.4 Z" fill="'+T2+'"/>'
+    + '<path d="M10 5.8 L8.4 1.6 L11.2 5.2 Z M13.4 5.4 L14.2 1.2 L14.6 5.8 Z" fill="'+GOLD+'"/>'
+    + '<ellipse cx="13.6" cy="7.6" rx="0.9" ry="0.7" fill="'+GOLD+'" stroke="none"/><ellipse cx="13.8" cy="7.6" rx="0.4" ry="0.6" fill="'+DARK+'" stroke="none"/>'
+    + '<path d="M15.4 9.8 L15.8 10.8 L14.8 10.4 Z" fill="'+WHITE+'" stroke="none"/>'
+    + '</svg>',
 };
 const TERRAIN_ICONS = {
   forest: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 20 L9 20 L7.5 11 Z"/><path d="M11 20 L15 20 L13 8 Z"/><path d="M16 20 L19 20 L17.5 12 Z"/></svg>',
   grass:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M6 20 Q6 14 8 10"/><path d="M12 20 Q12 12 12 7"/><path d="M18 20 Q18 14 16 10"/></svg>',
   rock:   '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 20 L7 10 L11 15 L14 8 L18 14 L20 20 Z"/></svg>',
+  swamp:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><ellipse cx="12" cy="15" rx="8" ry="3"/><circle cx="9" cy="9" r="1.4"/><circle cx="14.5" cy="7" r="1"/><path d="M6 15 L6 12 M18 15 L18 11"/></svg>',
   river:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 9 Q7 6 11 9 T19 9"/><path d="M3 15 Q7 12 11 15 T19 15"/></svg>',
 };

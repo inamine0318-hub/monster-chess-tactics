@@ -130,8 +130,8 @@ html,body{
 
 #board{
   display:grid;
-  grid-template-columns:repeat(6, 1fr);
-  grid-template-rows:repeat(6, 1fr);
+  grid-template-columns:repeat(8, 1fr);
+  grid-template-rows:repeat(8, 1fr);
   width:min(88vw,540px); height:min(88vw,540px);
   border-radius:4px;
   overflow:hidden;
@@ -170,6 +170,19 @@ html,body{
   background:
     radial-gradient(circle at 70% 75%, rgba(255,255,255,.12), transparent 55%),
     radial-gradient(circle at 28% 18%, #5aa2bf, #3f87a6 45%, #1c4f66 78%, #123a4d 100%);
+}
+
+.terrain-swamp{
+  background:
+    radial-gradient(ellipse at 40% 65%, rgba(30,60,30,.55), transparent 60%),
+    radial-gradient(circle at 28% 18%, #6b7a46, #52603a 45%, #2b3320 78%, #1e2516 100%);
+}
+.terrain-swamp::after{
+  content:''; position:absolute; inset:0; pointer-events:none;
+  background:
+    radial-gradient(circle at 30% 35%, rgba(170,200,120,.25) 0 6%, transparent 7%),
+    radial-gradient(circle at 68% 28%, rgba(170,200,120,.2) 0 4%, transparent 5%),
+    radial-gradient(circle at 60% 70%, rgba(170,200,120,.18) 0 5%, transparent 6%);
 }
 
 .terrain-rock::after{
@@ -623,8 +636,9 @@ button:focus-visible{ outline:2px solid #fff; outline-offset:2px; }
 
 /* パスなどのお知らせ（バナーの下） */
 #notice{
-  min-height:0; margin:0 0 8px; position:relative; z-index:2; font-size:12px; color:var(--gold); text-align:center;
-  width:min(94vw,600px);
+  min-height:0; margin:0 0 14px; position:relative; z-index:2; font-size:12px; color:var(--gold); text-align:center;
+  max-width:min(94vw,600px); padding:4px 14px; border-radius:999px; line-height:1.5; flex:none;
+  background:rgba(20,14,10,.8); border:1px solid rgba(255,210,63,.35);
 }
 #notice:empty{ display:none; }
 
@@ -750,3 +764,88 @@ button:focus-visible{ outline:2px solid #fff; outline-offset:2px; }
 .piece:not(.mini) .figure-base{ bottom:9%; }
 .piece:not(.mini) .figure{ margin-bottom:14%; }
 @media (prefers-reduced-motion: reduce){ .piece .hp-plate, .piece .hp-plate .heart{ animation:none !important; } }
+
+/* ==== フィールドごとの雰囲気（見た目だけ。ルール上の地形効果は同じ） ==== */
+/* 大河の渓谷：赤茶色の砂岩の渓谷＋ターコイズの川、森は乾いたオリーブ色の低木 */
+#board-frame.field-canyon{
+  background:
+    repeating-linear-gradient(115deg, rgba(0,0,0,.12) 0 2px, transparent 2px 7px),
+    linear-gradient(160deg,#9a5a2e,#6b3518 60%,#4a220c);
+  box-shadow:0 16px 40px rgba(0,0,0,.6), 0 0 30px rgba(255,140,60,.18), inset 0 0 0 2px rgba(255,190,120,.45);
+}
+.field-canyon .terrain-grass{
+  background:
+    repeating-linear-gradient(170deg, rgba(255,230,190,.08) 0 2px, transparent 2px 9px),
+    radial-gradient(circle at 28% 18%, #e0a46a, #c4824a 45%, #8f5428 78%, #6e3d1a 100%);
+}
+.field-canyon .terrain-forest{
+  background:
+    repeating-linear-gradient(80deg, rgba(0,0,0,.12) 0 2px, transparent 2px 7px),
+    radial-gradient(circle at 28% 18%, #9a9a4c, #7a7a38 45%, #4f4c1e 78%, #3a3712 100%);
+}
+.field-canyon .terrain-river{
+  background:
+    radial-gradient(circle at 70% 75%, rgba(255,255,255,.18), transparent 55%),
+    radial-gradient(circle at 28% 18%, #5fe0d4, #2bb8b0 45%, #127a78 78%, #0b5856 100%);
+}
+.field-canyon .cell .mark{ color:#3a1a06; }
+
+/* 岩山の要塞：黒い玄武岩と溶岩の光。森は灰をかぶった針葉樹 */
+#board-frame.field-fortress{
+  background:
+    repeating-linear-gradient(115deg, rgba(255,80,20,.08) 0 2px, transparent 2px 7px),
+    linear-gradient(160deg,#3a3a42,#1f1f26 60%,#121216);
+  box-shadow:0 16px 40px rgba(0,0,0,.7), 0 0 34px rgba(255,80,20,.28), inset 0 0 0 2px rgba(255,110,40,.5);
+}
+.field-fortress .terrain-grass{
+  background:
+    repeating-linear-gradient(35deg, rgba(255,255,255,.04) 0 1px, transparent 1px 7px),
+    radial-gradient(circle at 28% 18%, #5d5a60, #47444b 45%, #2a282e 78%, #1d1b20 100%);
+}
+.field-fortress .terrain-forest{
+  background:
+    repeating-linear-gradient(80deg, rgba(0,0,0,.18) 0 2px, transparent 2px 7px),
+    radial-gradient(circle at 28% 18%, #3f5650, #2c403b 45%, #172420 78%, #0f1916 100%);
+}
+.field-fortress .terrain-rock{
+  background:
+    radial-gradient(circle at 50% 60%, rgba(255,90,20,.45), transparent 55%),
+    radial-gradient(circle at 28% 18%, #4a3a36, #2e2220 45%, #170f0e 78%, #0c0707 100%);
+}
+.field-fortress .terrain-rock::after{
+  background:
+    repeating-linear-gradient(35deg, rgba(255,110,30,.35) 0 1.5px, transparent 1.5px 13px),
+    repeating-linear-gradient(-28deg, rgba(255,180,60,.18) 0 1px, transparent 1px 15px);
+  mix-blend-mode:screen;
+}
+.field-fortress .cell .mark{ color:#ffb08a; opacity:.22; }
+
+/* 湿地の森：霧のかかった深いティールと紫。沼は紫がかった泥 */
+#board-frame.field-marsh{
+  background:
+    repeating-linear-gradient(115deg, rgba(0,0,0,.14) 0 2px, transparent 2px 7px),
+    linear-gradient(160deg,#2f3d4a,#1c2633 60%,#121821);
+  box-shadow:0 16px 40px rgba(0,0,0,.6), 0 0 32px rgba(120,230,210,.16), inset 0 0 0 2px rgba(150,220,210,.4);
+}
+.field-marsh .terrain-grass{
+  background:
+    radial-gradient(ellipse at 70% 30%, rgba(200,255,240,.1), transparent 60%),
+    radial-gradient(circle at 28% 18%, #3f8a80, #2f6f68 45%, #19443f 78%, #11312e 100%);
+}
+.field-marsh .terrain-forest{
+  background:
+    repeating-linear-gradient(80deg, rgba(0,0,0,.15) 0 2px, transparent 2px 7px),
+    radial-gradient(circle at 28% 18%, #2c5a52, #1f453f 45%, #0f2723 78%, #0a1c19 100%);
+}
+.field-marsh .terrain-swamp{
+  background:
+    radial-gradient(ellipse at 40% 65%, rgba(40,10,60,.5), transparent 60%),
+    radial-gradient(circle at 28% 18%, #6a5486, #4f3d68 45%, #2b1f3c 78%, #1d142a 100%);
+}
+.field-marsh .terrain-swamp::after{
+  background:
+    radial-gradient(circle at 30% 35%, rgba(200,170,255,.3) 0 6%, transparent 7%),
+    radial-gradient(circle at 68% 28%, rgba(200,170,255,.25) 0 4%, transparent 5%),
+    radial-gradient(circle at 60% 70%, rgba(200,170,255,.22) 0 5%, transparent 6%);
+}
+.field-marsh .cell .mark{ color:#d8fff6; opacity:.22; }

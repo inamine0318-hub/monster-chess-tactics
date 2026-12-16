@@ -4,10 +4,17 @@ const assert = require('node:assert/strict');
 const R = require('../js/rules');
 const AI = require('../js/ai');
 
+const TEST_TERRAIN = (() => {
+  const t = Array.from({ length:8 }, () => Array(8).fill('grass'));
+  for(const [r,c] of [[0,1],[0,4],[5,1],[5,4]]) t[r][c] = 'forest';
+  for(const [r,c] of [[1,2],[1,3],[4,2],[4,3]]) t[r][c] = 'rock';
+  for(const [r,c] of [[2,0],[3,0],[2,5],[3,5]]) t[r][c] = 'river';
+  return t;
+})();
 function gameWith(pieces, turn = 'cpu'){
   return {
     pieces: pieces.map(([type, owner, row, col, hp], id) => ({ ...R.makePiece(id, type, owner, row, col), ...(hp != null ? { hp } : {}) })),
-    turn, ply:0, passes:0, gameOver:false, winner:null, endReason:null, mines:[], heals:[], shields:[], craters:[],
+    turn, ply:0, passes:0, gameOver:false, winner:null, endReason:null, terrain:TEST_TERRAIN, mines:[], heals:[], shields:[], craters:[],
   };
 }
 const fixedRng = () => 0.5;
@@ -19,7 +26,7 @@ for(const level of Object.keys(AI.LEVELS)){
     const m = AI.chooseMove(g, level, fixedRng);
     const piece = g.pieces.find(p => p.id === m.pieceId);
     assert.equal(piece.owner, 'cpu');
-    assert.ok(R.getLegalMoves(piece, g.pieces).some(x => x.row === m.row && x.col === m.col));
+    assert.ok(R.getLegalMoves(piece, g.pieces, g.terrain).some(x => x.row === m.row && x.col === m.col));
   });
 
   test(`[${level}] 倒せる相手の王は必ず倒す`, () => {
@@ -39,9 +46,9 @@ for(const level of Object.keys(AI.LEVELS)){
       R.applyMove(c, m.pieceId, m.row, m.col);
       // CPU の手の後、プレイヤーがどう指しても王を取れないこと
       const canTakeKing = c.pieces.filter(p => p.owner === 'player').some(p =>
-        R.getLegalMoves(p, c.pieces).some(x => {
+        R.getLegalMoves(p, c.pieces, c.terrain).some(x => {
           const t = R.pieceAt(c.pieces, x.row, x.col);
-          return t && t.type === 'KING' && t.owner === 'cpu' && t.hp <= R.damageTo(t, R.PIECE_TYPES[p.type].atk);
+          return t && t.type === 'KING' && t.owner === 'cpu' && t.hp <= R.attackDamage(p, t, c.terrain);
         }));
       assert.equal(canTakeKing, false, `危険な手を選んだ: ${JSON.stringify(m)}`);
     }
@@ -49,7 +56,10 @@ for(const level of Object.keys(AI.LEVELS)){
 }
 
 test('動かせる手がなければ null（呼び出し側でパス）', () => {
-  const g = gameWith([['PAWN','cpu',5,0], ['KING','player',3,3]]);
+  // 隅のガーゴイルの跳び先が両方とも川＝動ける手がない
+  const g = gameWith([['KNIGHT','cpu',0,0], ['KING','player',3,3]]);
+  g.terrain = TEST_TERRAIN.map(r => r.slice());
+  g.terrain[1][2] = 'river'; g.terrain[2][1] = 'river';
   assert.equal(AI.chooseMove(g, 'normal', fixedRng), null);
 });
 

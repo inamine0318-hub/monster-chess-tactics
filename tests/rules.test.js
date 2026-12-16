@@ -3,52 +3,82 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const R = require('../js/rules');
 
+// テスト用の固定地形（8x8）。旧6x6の地形を左上に置き、残りは草地。
+// 森(0,1)(0,4)(5,1)(5,4)／岩場(1,2)(1,3)(4,2)(4,3)／川(2,0)(3,0)(2,5)(3,5)
+const TEST_TERRAIN = (() => {
+  const t = Array.from({ length:8 }, () => Array(8).fill('grass'));
+  for(const [r,c] of [[0,1],[0,4],[5,1],[5,4]]) t[r][c] = 'forest';
+  for(const [r,c] of [[1,2],[1,3],[4,2],[4,3]]) t[r][c] = 'rock';
+  for(const [r,c] of [[2,0],[3,0],[2,5],[3,5]]) t[r][c] = 'river';
+  return t;
+})();
 // 指定した駒だけを置いた対局を作る
 function gameWith(pieces, turn = 'player'){
   return {
     pieces: pieces.map(([type, owner, row, col, hp], id) => ({ ...R.makePiece(id, type, owner, row, col), ...(hp != null ? { hp } : {}) })),
-    turn, ply:0, passes:0, gameOver:false, winner:null, endReason:null, mines:[], heals:[], shields:[], craters:[],
+    turn, ply:0, passes:0, gameOver:false, winner:null, endReason:null, terrain:TEST_TERRAIN, mines:[], heals:[], shields:[], craters:[],
   };
 }
 const squares = (moves) => moves.map(m => `${m.row},${m.col}${m.attack ? 'x' : ''}`).sort();
 
-test('初期配置：各陣営10駒、王は1つずつ', () => {
+test('初期配置：8x8・各陣営16駒、王は1つずつ、新駒の弓兵とワイバーンが1体ずつ', () => {
+  assert.equal(R.BOARD_SIZE, 8);
   const g = R.createGame();
-  assert.equal(g.pieces.length, 20);
+  assert.equal(g.pieces.length, 32);
   for(const side of ['player', 'cpu']){
     const mine = g.pieces.filter(p => p.owner === side);
-    assert.equal(mine.length, 10);
+    assert.equal(mine.length, 16);
+    assert.equal(mine.filter(p => p.type === 'ARCHER').length, 1);
+    assert.equal(mine.filter(p => p.type === 'WYVERN').length, 1);
+    assert.equal(mine.filter(p => p.type === 'PAWN').length, 8);
     assert.equal(mine.filter(p => p.type === 'KING').length, 1);
   }
   assert.equal(g.turn, 'player');
 });
 
-test('川：4マス（左右の端の列、行2〜3）だけ', () => {
-  const rivers = [];
-  R.TERRAIN_MAP.forEach((row, r) => row.forEach((t, c) => { if(t === 'river') rivers.push(`${r},${c}`); }));
-  assert.deepEqual(rivers.sort(), ['2,0','2,5','3,0','3,5']);
+test('フィールド：3種類、どれも 8x8 で上下対称。陣地の行（0〜1・6〜7）に川はない', () => {
+  assert.equal(R.FIELD_KEYS.length, 3);
+  for(const k of R.FIELD_KEYS){
+    const m = R.FIELDS[k].map;
+    assert.equal(m.length, 8);
+    assert.ok(m.every(row => row.length === 8 && row.every(t => t in R.TERRAIN_LABEL)), k);
+    assert.deepEqual(m, [...m].reverse(), k);
+    for(const r of [0,1,6,7]) assert.ok(!m[r].includes('river'), k);
+  }
+});
+
+test('フィールド：対局ごとにランダムに選ばれ、対局の地形になる', () => {
+  const seen = new Set();
+  for(let i=0; i<60; i++){
+    const g = R.createGame();
+    assert.ok(R.FIELD_KEYS.includes(g.field));
+    assert.equal(g.terrain, R.FIELDS[g.field].map);
+    seen.add(g.field);
+  }
+  assert.equal(seen.size, 3);
+  assert.equal(R.createGame(null, 'marsh').field, 'marsh');
 });
 
 test('川：スライム以外は入れない。スライド駒は川の手前で止まる', () => {
   const g = gameWith([['ROOK','player',4,0], ['PAWN','player',4,5], ['KING','player',5,3], ['KING','cpu',0,3]]);
   const rook = g.pieces[0];
-  const rookMoves = R.getLegalMoves(rook, g.pieces);
-  assert.ok(!rookMoves.some(m => R.TERRAIN_MAP[m.row][m.col] === 'river'));
+  const rookMoves = R.getLegalMoves(rook, g.pieces, g.terrain);
+  assert.ok(!rookMoves.some(m => TEST_TERRAIN[m.row][m.col] === 'river'));
   assert.ok(!rookMoves.some(m => m.col === 0 && m.row < 4)); // 川(3,0)の先にも進めない
   const pawn = g.pieces[1];
-  assert.deepEqual(squares(R.getLegalMoves(pawn, g.pieces)), ['3,5']); // スライムは川マスへ進める
+  assert.ok(R.getLegalMoves(pawn, g.pieces, g.terrain).some(m => m.row===3 && m.col===5)); // スライムは川マスへ進める
 });
 
 test('川：スライム以外の跳ぶ駒・王も川マスには入れない', () => {
   const g = gameWith([['KNIGHT','player',4,2], ['KING','player',4,1], ['KING','cpu',0,3]]);
   for(const p of g.pieces.filter(p => p.owner === 'player')){
-    assert.ok(!R.getLegalMoves(p, g.pieces).some(m => R.TERRAIN_MAP[m.row][m.col] === 'river'), p.type);
+    assert.ok(!R.getLegalMoves(p, g.pieces, g.terrain).some(m => TEST_TERRAIN[m.row][m.col] === 'river'), p.type);
   }
 });
 
 test('岩場：スライド駒は岩場で止まる（通過できない）', () => {
   const g = gameWith([['ROOK','player',4,5], ['KING','player',5,0], ['KING','cpu',0,0]]);
-  const moves = R.getLegalMoves(g.pieces[0], g.pieces);
+  const moves = R.getLegalMoves(g.pieces[0], g.pieces, g.terrain);
   assert.ok(moves.some(m => m.row===4 && m.col===3));   // 岩場には入れる
   assert.ok(!moves.some(m => m.row===4 && m.col===2));  // その先の岩場には進めない
   assert.ok(!moves.some(m => m.row===4 && m.col===1));
@@ -57,9 +87,9 @@ test('岩場：スライド駒は岩場で止まる（通過できない）', ()
 test('森：被ダメージ-1、ただし最低1', () => {
   const inForest = R.makePiece(0, 'ROOK', 'player', 5, 1);
   const onGrass = R.makePiece(1, 'ROOK', 'player', 5, 0);
-  assert.equal(R.damageTo(inForest, 2), 1);
-  assert.equal(R.damageTo(inForest, 1), 1);
-  assert.equal(R.damageTo(onGrass, 2), 2);
+  assert.equal(R.damageTo(inForest, 2, TEST_TERRAIN), 1);
+  assert.equal(R.damageTo(inForest, 1, TEST_TERRAIN), 1);
+  assert.equal(R.damageTo(onGrass, 2, TEST_TERRAIN), 2);
 });
 
 test('戦闘：防御側が生き残ると反撃し、両者その場にとどまる', () => {
@@ -111,9 +141,9 @@ test('進化：最奥列に着いたスライムは進化してHP全快', () => 
   assert.equal(g.pieces[0].hp, R.PIECE_TYPES[R.PROMOTE_TO].hp);
 });
 
-test('進化：CPUのスライムは行5で進化。攻撃で最奥列に入っても進化する', () => {
-  const g = gameWith([['PAWN','cpu',4,0], ['PAWN','player',5,0], ['KING','player',5,5], ['KING','cpu',0,5]], 'cpu');
-  const ev = R.applyMove(g, 0, 5, 0);
+test('進化：CPUのスライムは行7で進化。攻撃で最奥列に入っても進化する', () => {
+  const g = gameWith([['PAWN','cpu',6,0], ['PAWN','player',7,0], ['KING','player',5,5], ['KING','cpu',0,5]], 'cpu');
+  const ev = R.applyMove(g, 0, 7, 0);
   assert.equal(ev.defeated.id, 1);
   assert.equal(ev.promoted, true);
 });
@@ -133,11 +163,19 @@ test('手数上限：各陣営の上限手数に達したら引き分け', () =>
   assert.equal(g.endReason, 'turnLimit');
 });
 
+test('スライム：周囲8方向に1マス動けて、どの方向の敵も攻撃できる（将棋の王将と同じ）', () => {
+  const g = gameWith([['PAWN','player',6,6], ['PAWN','cpu',7,7], ['PAWN','player',5,6], ['KING','player',7,0], ['KING','cpu',0,0]]);
+  assert.deepEqual(squares(R.getLegalMoves(g.pieces[0], g.pieces, g.terrain)),
+    ['5,5','5,7','6,5','6,7','7,5','7,6','7,7x'].sort());
+});
+
 test('パス：動かせる駒がない側は手番を渡す。両陣営とも動けなければ引き分け', () => {
-  // 最奥列のスライムしかない（前に進めない）状態を作る
-  const g = gameWith([['PAWN','player',0,0], ['KING','cpu',2,3]]);
-  assert.equal(R.hasAnyLegalMove(g.pieces, 'player'), false);
-  assert.equal(R.hasAnyLegalMove(g.pieces, 'cpu'), true);
+  // 隅のガーゴイルの跳び先が両方とも川（入れない）＝動ける手がない状態を作る
+  const g = gameWith([['KNIGHT','player',0,0], ['KING','cpu',4,7]]);
+  g.terrain = TEST_TERRAIN.map(r => r.slice());
+  g.terrain[1][2] = 'river'; g.terrain[2][1] = 'river';
+  assert.equal(R.hasAnyLegalMove(g.pieces, 'player', g.terrain), false);
+  assert.equal(R.hasAnyLegalMove(g.pieces, 'cpu', g.terrain), true);
   R.passTurn(g);
   assert.equal(g.turn, 'cpu');
   assert.equal(g.gameOver, false);
@@ -166,14 +204,14 @@ test('cloneGame：複製を変えても元の対局は変わらない', () => {
 // ---- 地雷 ----
 function seqRng(){ let x = 0.123; return () => (x = (x * 9301 + 0.49297) % 1); }
 
-test('地雷：各陣営のエリアに2個ずつ、開始時に駒がいない川以外のマスに置かれる', () => {
+test('地雷：各陣営のエリアに決まった数ずつ、開始時に駒がいない川以外のマスに置かれる', () => {
   for(let k=0; k<30; k++){
     const g = R.createGame();
     assert.equal(g.mines.length, R.MINES_PER_HALF * 2);
-    assert.equal(g.mines.filter(m => m.row < 3).length, R.MINES_PER_HALF);
-    assert.equal(g.mines.filter(m => m.row >= 3).length, R.MINES_PER_HALF);
+    assert.equal(g.mines.filter(m => m.row < 4).length, R.MINES_PER_HALF);
+    assert.equal(g.mines.filter(m => m.row >= 4).length, R.MINES_PER_HALF);
     for(const m of g.mines){
-      assert.notEqual(R.TERRAIN_MAP[m.row][m.col], 'river');
+      assert.notEqual(g.terrain[m.row][m.col], 'river');
       assert.equal(R.pieceAt(g.pieces, m.row, m.col), null);
     }
     assert.equal(new Set(g.mines.map(m => m.row+','+m.col)).size, g.mines.length); // 重複なし
@@ -250,11 +288,11 @@ test('回復：各エリアに1個ずつ、地雷と重ならず、駒のいな�
   for(let k=0; k<30; k++){
     const g = R.createGame();
     assert.equal(g.heals.length, R.HEALS_PER_HALF * 2);
-    assert.equal(g.heals.filter(h => h.row < 3).length, R.HEALS_PER_HALF);
+    assert.equal(g.heals.filter(h => h.row < 4).length, R.HEALS_PER_HALF);
     const mineKeys = new Set(g.mines.map(m => m.row+','+m.col));
     for(const h of g.heals){
       assert.ok(!mineKeys.has(h.row+','+h.col));
-      assert.notEqual(R.TERRAIN_MAP[h.row][h.col], 'river');
+      assert.notEqual(g.terrain[h.row][h.col], 'river');
       assert.equal(R.pieceAt(g.pieces, h.row, h.col), null);
     }
   }
@@ -344,4 +382,74 @@ test('シールド：王のシールドで王の撃破を1回防ぐ', () => {
   R.applyMove(g, 0, 3, 2);
   assert.equal(g.gameOver, false);
   assert.equal(g.pieces.find(p => p.id === 1).hp, 1);
+});
+
+test('隠し仕掛け：各エリアで左右どちらかに偏らない（差は最大1）', () => {
+  for(let k=0; k<50; k++){
+    const g = R.createGame();
+    for(const top of [true, false]){
+      const items = [...g.mines, ...g.heals, ...g.shields].filter(m => (m.row < 4) === top);
+      const left = items.filter(m => m.col < 4).length;
+      assert.ok(Math.abs(left - (items.length - left)) <= 1);
+    }
+  }
+});
+
+// ---- 沼 ----
+test('沼：上にいる駒の与えるダメージ-1（最低1）。反撃にも効く', () => {
+  const t = TEST_TERRAIN.map(r => r.slice()); t[3][6] = 'swamp';
+  const g = gameWith([['ROOK','player',3,6], ['QUEEN','cpu',2,6], ['KING','player',7,7], ['KING','cpu',0,7]]);
+  g.terrain = t;
+  const ev = R.applyMove(g, 0, 2, 6);
+  assert.equal(ev.dmgToDefender, 1);  // 戦士ATK2 → 沼で1
+  assert.equal(ev.dmgToAttacker, 2);  // 大魔法使いは草地から反撃
+  const g2 = gameWith([['QUEEN','cpu',2,6], ['ROOK','player',3,6], ['KING','player',7,7], ['KING','cpu',0,7]], 'cpu');
+  g2.terrain = t;
+  const ev2 = R.applyMove(g2, 0, 3, 6);
+  assert.equal(ev2.dmgToAttacker, 1); // 沼の上の戦士の反撃も-1
+  assert.equal(R.attackDamage(R.makePiece(9,'PAWN','player',3,6), R.makePiece(8,'PAWN','cpu',2,6), t), 1); // 最低1
+});
+
+// ---- 弓兵 ----
+test('弓兵：縦横1マスに移動、縦横ちょうど2マス先の敵を射撃（間の駒は関係なし）', () => {
+  const g = gameWith([['ARCHER','player',5,6], ['PAWN','cpu',3,6], ['PAWN','player',4,6], ['PAWN','cpu',5,7], ['KING','player',7,7], ['KING','cpu',0,7]]);
+  const ms = R.getLegalMoves(g.pieces[0], g.pieces, g.terrain);
+  assert.deepEqual(squares(ms), ['3,6x','5,5','6,6']); // (4,6)は味方、(5,7)は隣の敵＝攻撃できない
+  assert.ok(ms.find(m => m.row===3).ranged);
+});
+
+test('弓兵：射撃は反撃を受けず、倒しても動かない', () => {
+  const g = gameWith([['ARCHER','player',5,6], ['QUEEN','cpu',3,6], ['KING','player',7,7], ['KING','cpu',0,7]]);
+  const ev = R.applyMove(g, 0, 3, 6);
+  assert.equal(ev.ranged, true);
+  assert.equal(ev.dmgToAttacker, 0);
+  assert.equal(g.pieces[0].hp, 2);
+  assert.equal(g.pieces.find(p => p.id === 1).hp, 4);
+  const g2 = gameWith([['ARCHER','player',5,6], ['PAWN','cpu',3,6], ['KING','player',7,7], ['KING','cpu',0,7]]);
+  const ev2 = R.applyMove(g2, 0, 3, 6);
+  assert.equal(ev2.defeated.id, 1);
+  assert.deepEqual([g2.pieces[0].row, g2.pieces[0].col], [5, 6]);
+  assert.equal(g2.turn, 'cpu');
+});
+
+test('弓兵：射撃で王を倒せば勝ち', () => {
+  const g = gameWith([['ARCHER','player',5,6], ['KING','cpu',5,4,1], ['KING','player',7,7]]);
+  R.applyMove(g, 0, 5, 4);
+  assert.equal(g.winner, 'player');
+});
+
+// ---- ワイバーン ----
+test('ワイバーン：8方向に1〜2マス、駒や岩場を飛び越える。川には着地できない', () => {
+  // (3,2)から：上下左右斜めに1〜2マス。(2,2)の駒・(4,2)の岩場は飛び越え、川(2,0)(3,0)には降りない
+  const g = gameWith([['WYVERN','player',3,2], ['PAWN','player',2,2], ['PAWN','cpu',1,2], ['KING','player',7,7], ['KING','cpu',0,7]]);
+  const got = squares(R.getLegalMoves(g.pieces[0], g.pieces, g.terrain));
+  assert.deepEqual(got, ['1,0','1,2x','1,4','2,1','2,3','3,1','3,3','3,4','4,1','4,2','4,3','5,0','5,2','5,4'].sort());
+});
+
+test('ワイバーン：攻撃は通常どおり（反撃あり）', () => {
+  const g = gameWith([['WYVERN','player',3,6], ['QUEEN','cpu',1,6], ['KING','player',7,7], ['KING','cpu',0,7]]);
+  const ev = R.applyMove(g, 0, 1, 6);
+  assert.equal(ev.dmgToDefender, 2);
+  assert.equal(ev.dmgToAttacker, 2);
+  assert.equal(g.pieces[0].hp, 1);
 });
