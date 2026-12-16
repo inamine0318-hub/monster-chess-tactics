@@ -22,6 +22,8 @@
   try { const lv = localStorage.getItem(LEVEL_KEY); if(window.AI.LEVELS[lv]) ui.level = lv; } catch (e) {}
 
   const $ = (id) => document.getElementById(id);
+  // HTML 文字列に埋め込む動的な文字のエスケープ
+  const escapeHTML = (s) => String(s).replace(/[&<>"']/g, ch => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[ch]));
 
   // ---- HP 表示 ----
   // HP state → ライフエンブレムの色（満タン=緑／減少=黄／残り1=点滅赤）
@@ -52,9 +54,12 @@
   //   駒の待機モーションも毎回最初からやり直しになるため）
   let cellEls = null;
 
+  let boundBoard = null; // イベント委譲を付けた盤面要素
+
   function ensureBoard(){
-    if(cellEls) return;
     const board = $('board');
+    // 作成済みのマスが今の盤面要素の中に残っていれば再利用（盤面が作り直された場合は作り直す）
+    if(cellEls && cellEls.length === N*N && cellEls[0].parentNode === board && board.children.length === N*N) return;
     board.innerHTML = '';
     cellEls = [];
     for(let r=0; r<N; r++){
@@ -67,7 +72,9 @@
         cellEls.push(cell);
       }
     }
-    // イベントは盤面にまとめて1つ（マスごとに付け直さない）
+    // イベントは盤面にまとめて1つ（マスごとに付け直さない）。同じ盤面要素には二重に付けない
+    if(boundBoard === board) return;
+    boundBoard = board;
     const cellOf = (e) => e.target.closest && e.target.closest('#board .cell');
     board.addEventListener('click', (e) => { const cell = cellOf(e); if(cell) onCellClick(Number(cell.dataset.row), Number(cell.dataset.col)); });
     board.addEventListener('keydown', (e) => { const cell = cellOf(e); if(cell) onCellKey(e, Number(cell.dataset.row), Number(cell.dataset.col)); });
@@ -158,7 +165,7 @@
           if(isFrom || isTo) html += '<div class="trail-mark ' + (isTo ? 'to ' : 'from ') + trail.owner + '"></div>';
         }
         fx.hits.filter(h => h.row===r && h.col===c).forEach(h => {
-          html += '<div class="dmg-pop' + (h.kind === 'dmg' ? '' : ' ' + h.kind) + '">' + h.text + '</div>';
+          html += '<div class="dmg-pop' + (h.kind === 'dmg' ? '' : ' ' + h.kind) + '">' + escapeHTML(h.text) + '</div>';
           hasFx = true;
         });
         // 演出は毎回再生したいので、演出のあるマスには通し番号を入れて必ず書き換える
