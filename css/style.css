@@ -637,7 +637,8 @@ button:focus-visible{ outline:2px solid #fff; outline-offset:2px; }
 }
 #title .difficulty button[aria-pressed="true"]{ border-color:var(--gold); color:var(--gold); box-shadow:0 0 12px rgba(244,201,93,.35); }
 #title .title-actions{ display:flex; gap:12px; justify-content:center; flex-wrap:wrap; }
-#title #btnRulesTitle{ font-size:14px; padding:12px 24px; border-width:1px; color:#e9dcc0; border-color:#5a4630; }
+#title #btnRulesTitle, #title #btnBgmTitle{ font-size:14px; padding:12px 24px; border-width:1px; color:#e9dcc0; border-color:#5a4630; }
+#title #btnBgmTitle[aria-pressed="false"]{ color:#8a7d68; }
 
 /* 遊び方ダイアログ */
 #rules-overlay{

@@ -49,6 +49,7 @@ js/rules.js       ゲームルール（画面に依存しない。テスト対�
 js/ai.js          CPU の思考（ミニマックス探索＋盤面評価。テスト対象）
 js/icons.js       駒・地形のアイコン（SVG）
 js/sound.js       効果音（Web Audio で合成。音声ファイルなし）
+js/bgm.js         BGM（タイトル用・対局用のオリジナル曲を Web Audio でその場で演奏）
 js/ui.js          描画と操作
 assets/           ロゴ画像（WebP と PNG）
 tests/            自動テスト（Node.js 標準のテスト機能）

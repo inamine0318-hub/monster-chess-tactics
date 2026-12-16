@@ -67,6 +67,8 @@
       if(!enabled || !SOUNDS[name]) return;
       try { SOUNDS[name](); } catch (e) {}
     },
+    // BGM（js/bgm.js）と同じ AudioContext を使うための入り口
+    context(){ return audio(); },
     isEnabled(){ return enabled; },
     setEnabled(on){
       enabled = !!on;

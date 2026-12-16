@@ -225,6 +225,15 @@
     const on = window.Sound.isEnabled();
     $('btnSound').setAttribute('aria-pressed', String(on));
     $('btnSound').textContent = on ? '🔊 効果音' : '🔇 効果音';
+    renderBgmButtons();
+  }
+
+  function renderBgmButtons(){
+    const on = window.Bgm.isEnabled();
+    ['btnBgm', 'btnBgmTitle'].forEach(id => {
+      $(id).setAttribute('aria-pressed', String(on));
+      $(id).textContent = on ? '♪ BGM' : '♪ BGM オフ';
+    });
   }
 
   // ---- 移動の滑らかなスライド演出（FLIP法。表示のみ） ----
@@ -399,6 +408,7 @@
     game = ui.history.pop();
     ui.selectedId = null; ui.lastTrail = null; ui.fx = null; ui.notice = '';
     $('result-overlay').classList.remove('active');
+    window.Bgm.play('battle');
     renderBoard();
   }
 
@@ -421,6 +431,7 @@
   function onGameOver(){
     cancelCpu();
     const winner = game.winner;
+    window.Bgm.stop();
     window.Sound.play(winner === 'player' ? 'win' : winner === 'cpu' ? 'lose' : 'draw');
     const t = resultText();
     $('resultTitle').textContent = t.title;
@@ -502,6 +513,7 @@
     renderBoard();
     showScreen('board-screen');
     window.Sound.warmUp();
+    window.Bgm.play('battle');
   }
 
   function showScreen(id){
@@ -525,6 +537,7 @@
   function leaveSplash(){
     if(!$('splash').classList.contains('active')) return;
     showScreen('title');
+    window.Bgm.play('title');
     $('btnBoard').focus();
   }
 
@@ -533,6 +546,7 @@
   renderLegend();
   renderRules();
   renderDifficulty();
+  renderBgmButtons();
   $('splash').addEventListener('click', leaveSplash);
   $('btnBoard').addEventListener('click', startGame);
   $('btnRestart').addEventListener('click', startGame);
@@ -550,6 +564,7 @@
     cancelCpu();
     $('result-overlay').classList.remove('active');
     showScreen('title');
+    window.Bgm.play('title');
     $('btnBoard').focus();
   });
   $('btnSound').addEventListener('click', () => {
@@ -557,6 +572,9 @@
     updateControls();
     window.Sound.play('select');
   });
+  const toggleBgm = () => { window.Bgm.setEnabled(!window.Bgm.isEnabled()); renderBgmButtons(); };
+  $('btnBgm').addEventListener('click', toggleBgm);
+  $('btnBgmTitle').addEventListener('click', toggleBgm);
   $('btnRules').addEventListener('click', openRules);
   $('btnRulesTitle').addEventListener('click', openRules);
   $('btnRulesClose').addEventListener('click', closeRules);
