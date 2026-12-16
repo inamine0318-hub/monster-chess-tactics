@@ -11,7 +11,7 @@
     QUEEN:  { hp:5, atk:2, label:'大魔法使い',   special:true, moveType:'queen',  moveText:'縦横斜めに何マスでも' },
     ROOK:   { hp:3, atk:2, label:'戦士',         moveType:'rook',   moveText:'縦横に何マスでも' },
     BISHOP: { hp:3, atk:1, label:'槍使い',       moveType:'bishop', moveText:'斜めに何マスでも' },
-    KNIGHT: { hp:2, atk:1, label:'ガーゴイル',   moveType:'knight', moveText:'桂馬跳び（L字・駒を飛び越える）' },
+    KNIGHT: { hp:2, atk:1, label:'ゴブリン',     moveType:'knight', moveText:'桂馬跳び（L字・駒を飛び越える）' },
     PAWN:   { hp:1, atk:1, label:'スライム',     moveType:'pawn',   moveText:'周囲8方向に1マス（将棋の王将と同じ）・川を渡れる' },
     // 【社長指示で追加・能力は仮ルール】
     ARCHER: { hp:2, atk:1, label:'弓兵',         moveType:'archer', moveText:'縦横に1マス移動／縦横ちょうど2マス先の敵を射撃（反撃なし・その場から動かない）' },

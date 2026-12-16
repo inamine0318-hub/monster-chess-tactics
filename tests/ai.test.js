@@ -56,7 +56,7 @@ for(const level of Object.keys(AI.LEVELS)){
 }
 
 test('動かせる手がなければ null（呼び出し側でパス）', () => {
-  // 隅のガーゴイルの跳び先が両方とも川＝動ける手がない
+  // 隅のゴブリンの跳び先が両方とも川＝動ける手がない
   const g = gameWith([['KNIGHT','cpu',0,0], ['KING','player',3,3]]);
   g.terrain = TEST_TERRAIN.map(r => r.slice());
   g.terrain[1][2] = 'river'; g.terrain[2][1] = 'river';
