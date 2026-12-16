@@ -1,0 +1,60 @@
+// CPU 思考の自動テスト。実行: npm test
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const R = require('../js/rules');
+const AI = require('../js/ai');
+
+function gameWith(pieces, turn = 'cpu'){
+  return {
+    pieces: pieces.map(([type, owner, row, col, hp], id) => ({ ...R.makePiece(id, type, owner, row, col), ...(hp != null ? { hp } : {}) })),
+    turn, ply:0, passes:0, gameOver:false, winner:null, endReason:null,
+  };
+}
+const fixedRng = () => 0.5;
+
+for(const level of Object.keys(AI.LEVELS)){
+  test(`[${level}] 選ぶ手は必ず合法手`, () => {
+    const g = R.createGame();
+    g.turn = 'cpu';
+    const m = AI.chooseMove(g, level, fixedRng);
+    const piece = g.pieces.find(p => p.id === m.pieceId);
+    assert.equal(piece.owner, 'cpu');
+    assert.ok(R.getLegalMoves(piece, g.pieces).some(x => x.row === m.row && x.col === m.col));
+  });
+
+  test(`[${level}] 倒せる相手の王は必ず倒す`, () => {
+    // 戦士(0,0)から横に滑って、HP1の相手の王(0,5)を倒せる
+    const g = gameWith([['ROOK','cpu',0,0], ['KING','player',0,5,1], ['PAWN','player',4,0], ['KING','cpu',1,0]]);
+    const m = AI.chooseMove(g, level, fixedRng);
+    assert.deepEqual([m.pieceId, m.row, m.col], [0, 0, 5]);
+  });
+
+  test(`[${level}] 自分の王が取られる手は選ばない`, () => {
+    // CPUの王(0,0)はHP1で、相手の戦士(0,5)の横の筋にいる（このままだと取られる）。
+    // 安全なのは (1,0)・(1,1) へ逃げる手だけ。(0,1) は森でも最低1ダメージで取られる。
+    const g = gameWith([['KING','cpu',0,0,1], ['ROOK','player',0,5], ['KING','player',5,5], ['PAWN','cpu',1,4]]);
+    for(let i=0; i<10; i++){
+      const m = AI.chooseMove(g, level, Math.random);
+      const c = R.cloneGame(g);
+      R.applyMove(c, m.pieceId, m.row, m.col);
+      // CPU の手の後、プレイヤーがどう指しても王を取れないこと
+      const canTakeKing = c.pieces.filter(p => p.owner === 'player').some(p =>
+        R.getLegalMoves(p, c.pieces).some(x => {
+          const t = R.pieceAt(c.pieces, x.row, x.col);
+          return t && t.type === 'KING' && t.owner === 'cpu' && t.hp <= R.damageTo(t, R.PIECE_TYPES[p.type].atk);
+        }));
+      assert.equal(canTakeKing, false, `危険な手を選んだ: ${JSON.stringify(m)}`);
+    }
+  });
+}
+
+test('動かせる手がなければ null（呼び出し側でパス）', () => {
+  const g = gameWith([['PAWN','cpu',5,0], ['KING','player',3,3]]);
+  assert.equal(AI.chooseMove(g, 'normal', fixedRng), null);
+});
+
+test('評価：駒が多い側が有利と評価される', () => {
+  const g = gameWith([['KING','cpu',0,0], ['QUEEN','cpu',0,1], ['KING','player',5,5]]);
+  assert.ok(AI.evaluate(g, 'cpu') > 0);
+  assert.ok(AI.evaluate(g, 'player') < 0);
+});

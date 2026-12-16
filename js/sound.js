@@ -1,0 +1,60 @@
+// 効果音（音声ファイルを使わず Web Audio で合成）。表示専用で、ゲームの処理には影響しない。
+(function (root) {
+  'use strict';
+  const KEY = 'mct.sound';
+  let ctx = null;
+  let enabled = true;
+  try { enabled = localStorage.getItem(KEY) !== 'off'; } catch (e) {}
+
+  function audio(){
+    if(!ctx){
+      const AC = root.AudioContext || root.webkitAudioContext;
+      if(!AC) return null;
+      ctx = new AC();
+    }
+    if(ctx.state === 'suspended') ctx.resume();
+    return ctx;
+  }
+
+  // 1音：周波数 f0→f1 へ変化させながら dur 秒鳴らす
+  function tone(f0, f1, dur, type, vol, delay){
+    const a = audio();
+    if(!a) return;
+    const t = a.currentTime + (delay || 0);
+    const osc = a.createOscillator();
+    const gain = a.createGain();
+    osc.type = type || 'sine';
+    osc.frequency.setValueAtTime(f0, t);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(1, f1), t + dur);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(vol || 0.15, t + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(gain).connect(a.destination);
+    osc.start(t);
+    osc.stop(t + dur + 0.02);
+  }
+
+  const SOUNDS = {
+    select:  () => tone(660, 880, 0.07, 'triangle', 0.08),
+    move:    () => tone(320, 220, 0.12, 'triangle', 0.14),
+    attack:  () => { tone(180, 60, 0.18, 'sawtooth', 0.12); tone(900, 300, 0.08, 'square', 0.05); },
+    ko:      () => { tone(520, 90, 0.35, 'sawtooth', 0.12); tone(1200, 400, 0.2, 'triangle', 0.06, 0.05); },
+    promote: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.12, 'triangle', 0.1, i * 0.07)),
+    pass:    () => tone(300, 300, 0.15, 'sine', 0.08),
+    win:     () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f * 1.01, 0.22, 'triangle', 0.13, i * 0.12)),
+    lose:    () => [440, 370, 311, 262].forEach((f, i) => tone(f, f * 0.98, 0.25, 'sine', 0.13, i * 0.15)),
+    draw:    () => [440, 440, 523].forEach((f, i) => tone(f, f, 0.2, 'sine', 0.1, i * 0.15)),
+  };
+
+  root.Sound = {
+    play(name){
+      if(!enabled || !SOUNDS[name]) return;
+      try { SOUNDS[name](); } catch (e) {}
+    },
+    isEnabled(){ return enabled; },
+    setEnabled(on){
+      enabled = !!on;
+      try { localStorage.setItem(KEY, enabled ? 'on' : 'off'); } catch (e) {}
+    },
+  };
+})(window);
