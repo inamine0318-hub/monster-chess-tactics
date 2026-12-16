@@ -1,0 +1,60 @@
+/* ドット絵グラフィック用の上書き（見た目だけ）。絵そのものは js/pixelart.js が作る。
+   元のベクター絵に戻すときは index.html からこのファイルと js/pixelart.js の読み込みを外す。 */
+
+/* 地形：タイル自体が地形を表すので、上に重ねていた線画アイコンと質感の重ね絵は出さない */
+#board .cell .mark{ display:none; }
+#board .terrain-rock::after,
+#board .terrain-swamp::after{ display:none; }
+
+/* 川：波のドットをカクカクと流す */
+#board .terrain-river::after{
+  left:0; width:200%;
+  animation:pxRiverFlow 3.2s steps(16) infinite;
+}
+@keyframes pxRiverFlow{ 0%{ transform:translateX(0); } 100%{ transform:translateX(-50%); } }
+
+/* ==== 駒のサイズ（マスに対する比率）：業務命令書「盤面表示調整」第1段階 ====
+   大きさはここの変数だけで調整できる。マスは overflow:hidden なので、隣のマスにははみ出さない。
+   --px-piece-w / -h：マスに対する駒全体の枠
+   --px-figure-w / -h：駒の枠に対する絵の大きさ（ドット絵は縦横比を保って枠に収まる）
+   --px-figure-lift：絵の足元を持ち上げる量（台座とハートの分の余白）
+   --px-base-w / -h：台座（ドットの楕円）
+   --px-plate-h / --px-plate-max：残HPのハートの帯の高さ（割合と上限） */
+#board{
+  --px-piece-w:88%;  --px-piece-h:96%;
+  --px-figure-w:100%; --px-figure-h:84%; --px-figure-lift:15%;
+  --px-base-w:78%;   --px-base-h:18%;
+  --px-plate-h:15%;  --px-plate-max:17px;
+}
+#board .piece{ width:var(--px-piece-w); height:var(--px-piece-h); }
+#board .piece .figure{ width:var(--px-figure-w); height:var(--px-figure-h); margin-bottom:var(--px-figure-lift); flex:none; }
+#board .piece .figure-base{ width:var(--px-base-w); height:var(--px-base-h); bottom:6%; }
+#board .piece .hp-plate{ height:var(--px-plate-h); max-height:var(--px-plate-max); bottom:0; }
+
+/* 駒：ドットをくっきり。白い1ドットのふち取り＋真下の影 */
+#board .piece .figure svg{
+  filter:drop-shadow(0 0 1px #fff) drop-shadow(0 2px 0 rgba(0,0,0,.45));
+}
+#board .piece.special .figure svg{
+  filter:drop-shadow(0 0 1px #fff) drop-shadow(0 0 4px rgba(244,201,93,.85)) drop-shadow(0 2px 0 rgba(0,0,0,.45));
+}
+#board .piece.selected .figure svg{
+  filter:drop-shadow(0 0 1px #fff) drop-shadow(0 0 5px #fffbe8) drop-shadow(0 4px 0 rgba(0,0,0,.4));
+}
+
+/* 台座：ドットの楕円（絵は js/pixelart.js）。手番の発光（::before）はそのまま */
+#board .piece .figure-base{ border-radius:0; box-shadow:none; }
+#board .piece.selected .figure-base{ box-shadow:none; filter:brightness(1.7); }
+
+/* HP：ドットのハートと角ばった枠 */
+#board .hp-plate{ border-radius:0; box-shadow:0 0 0 1px #000, inset 0 0 0 1px var(--plate); }
+#board .hp-plate .heart path{ display:none; }
+
+/* シールドの目印：ドットの盾 */
+#board .shield-badge svg{ display:none; }
+
+/* 地雷の爆発跡：ドットの穴 */
+#board .crater{ border-radius:0; }
+#board .crater::after{ display:none; }
+
+@media (prefers-reduced-motion: reduce){ #board .terrain-river::after{ animation:none; } }
