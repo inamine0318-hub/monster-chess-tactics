@@ -22,9 +22,10 @@
       const def = R.PIECE_TYPES[p.type];
       let v;
       if(p.type === 'KING'){
-        v = p.hp * 4; // 王の存在そのものは勝敗で評価するので、ここでは残りHPだけを見る
+        v = p.hp * 4 + (p.shield ? 4 : 0); // 王の存在そのものは勝敗で評価するので、ここでは残りHP（とシールド）だけを見る
       } else {
         v = R.PIECE_VALUE[p.type] * (0.5 + 0.5 * p.hp / def.hp);
+        if(p.shield) v += 1; // シールドを持つ駒は1回分の攻撃に耐えられる
         // 位置：中央寄りを少し評価。スライムは前進するほど評価（最奥列で進化するため）
         v += 0.08 * (mid - Math.max(Math.abs(p.row - mid), Math.abs(p.col - mid)));
         if(p.type === 'PAWN'){
@@ -75,6 +76,11 @@
     rng = rng || Math.random;
     const cfg = LEVELS[level] || LEVELS.normal;
     const side = g.turn;
+    // 地雷・回復・シールドアイテムの位置は CPU にも分からない：取り除いた盤面で考える
+    g = R.cloneGame(g);
+    g.mines = [];
+    g.heals = [];
+    g.shields = [];
     let best = null, bestScore = -Infinity;
     for(const m of allMoves(g)){
       const c = R.cloneGame(g);

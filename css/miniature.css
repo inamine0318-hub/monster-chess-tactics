@@ -1,0 +1,67 @@
+/* ==== 高級ボードゲーム風ミニチュア駒（ビジュアル改修 第1段階：戦士のみ）。表示専用 ====
+   構造：.piece.mini > .mini-glow（陣営色の発光）＋ .mini-body（台座 .mini-base ＋ フィギュア .figure）
+   ロールバック：このファイルと js/miniatures.js を外し、ui.js の pieceHTML の分岐を消す。 */
+
+/* 陣営の発光色（プレイヤー＝青／CPU＝赤） */
+.piece.player{ --glow:#3aa8ff; --glow-soft:rgba(58,168,255,.6); }
+.piece.cpu{ --glow:#ff3b4e; --glow-soft:rgba(255,59,78,.6); }
+
+.piece.mini{ width:96%; height:98%; }
+
+/* 接地影 */
+.piece.mini::before{ bottom:-1%; width:94%; height:15%; background:radial-gradient(ellipse, rgba(0,0,0,.65), transparent 70%); transition:transform .18s ease, opacity .18s ease; }
+
+/* 台座の下に広がる陣営色の光（手番側は脈動。opacity だけを動かすので軽い） */
+.piece.mini .mini-glow{
+  position:absolute; left:-3%; right:-3%; bottom:-4%; height:36%;
+  border-radius:50%; pointer-events:none;
+  background:radial-gradient(ellipse at 50% 55%, var(--glow-soft) 0%, transparent 68%);
+  opacity:.6; will-change:opacity;
+}
+#board.turn-player .piece.mini.player .mini-glow,
+#board.turn-cpu .piece.mini.cpu .mini-glow{ animation:miniGlow 1.3s ease-in-out infinite; }
+@keyframes miniGlow{ 0%,100%{ opacity:.5; } 50%{ opacity:1; } }
+
+/* 台座＋フィギュアをひとかたまりで動かす（持ち上げる・着地・攻撃の踏み込み） */
+.piece.mini .mini-body{
+  position:absolute; inset:0; transform-origin:50% 90%;
+  transition:transform .2s cubic-bezier(.34,1.56,.64,1); will-change:transform;
+}
+.piece.mini .mini-base{ position:absolute; left:7%; right:7%; bottom:1%; }
+.piece.mini .mini-base svg{ display:block; width:100%; height:auto; overflow:visible; filter:drop-shadow(0 3px 3px rgba(0,0,0,.55)); }
+
+/* フィギュア：台座の上面に立たせる。従来の駒の演出（呼吸・持ち上げ）はかたまり側で行うので止める */
+.piece.mini .figure{
+  position:absolute; left:12%; width:76%; bottom:20%; height:76%; margin:0;
+  animation:none !important; transform:none !important;
+}
+.piece.mini .figure::before{ display:none; }
+.piece.mini .figure svg{
+  width:100%; height:100%; overflow:visible;
+  filter:drop-shadow(0 0 1.2px rgba(255,255,255,.5)) drop-shadow(0 2px 2px rgba(0,0,0,.6));
+}
+
+/* 選択：台座ごと持ち上がり、影が小さくなり、光が強まる */
+.piece.mini.selected .mini-body{ transform:translateY(-4%); }
+.piece.mini.selected::before{ transform:translateX(-50%) scale(.78); opacity:.55; }
+.piece.mini.selected .mini-glow{ animation:none !important; opacity:1; }
+.piece.mini.selected .figure svg{ filter:drop-shadow(0 0 2px #fffbe8) drop-shadow(0 0 6px var(--glow)) drop-shadow(0 3px 3px rgba(0,0,0,.5)); }
+
+/* ホバー（操作できる駒）：少し浮く */
+#board.turn-player .cell.selectable:hover .piece.mini:not(.selected) .mini-body{ transform:translateY(-2.5%); }
+#board.turn-player .cell.selectable:hover .piece.mini:not(.selected) .mini-glow{ opacity:1; }
+
+/* 着地・攻撃の踏み込み・被弾：かたまりごと動かす（キーフレームは style.css の既存のもの） */
+.piece.mini.just-landed .mini-body{ animation:landBounce .36s cubic-bezier(.34,1.56,.64,1) both; }
+.piece.mini.lunge .mini-body{ animation:lungeAttack .3s ease; }
+.piece.mini.figure-shake .mini-body{ animation:figureShakeAnim .4s ease; }
+
+/* ライフプレート：被弾で明滅、残りわずかで点滅 */
+.piece.mini.hp-hit .life-plate{ animation:plateHit .5s ease; }
+@keyframes plateHit{ 0%,100%{ opacity:1; } 25%{ opacity:.2; } 55%{ opacity:1; } 75%{ opacity:.45; } }
+.piece.mini.hp-crit .life-plate .heart.lit{ animation:critBlink .8s steps(2,jump-none) infinite; }
+
+@media (prefers-reduced-motion: reduce){
+  .piece.mini .mini-glow, .piece.mini .mini-body, .piece.mini .life-plate, .piece.mini .life-plate .heart{ animation:none !important; }
+  .piece.mini .mini-body{ transition:none; }
+}

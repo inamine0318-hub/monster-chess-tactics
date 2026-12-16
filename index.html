@@ -6,6 +6,7 @@
 <title>モンスターチェス タクティクス（仮）</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23150f0a'/%3E%3Cpath d='M5 24 L5 11 L11 17 L16 6 L21 17 L27 11 L27 24 Z' fill='%23f4c95d'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/miniature.css">
 </head>
 <body>
 
@@ -69,7 +70,7 @@
     </div>
     <div id="terrain-info" aria-live="polite"></div>
     <div class="legend" id="legend"></div>
-    <div class="step-note">川マスは「スライム」のみ通行できます。森の上の駒は受けるダメージ-1（最低1）、岩場に入ったスライド駒はそこで止まります。戦闘は「攻撃側が先制→生存した防御側のみ反撃→防御側撃破時のみ攻撃側が移動」方式です。詳しくは「遊び方」をご覧ください。</div>
+    <div class="step-note">川マスは「スライム」のみ通行できます。森の上の駒は受けるダメージ-1（最低1）、岩場に入ったスライド駒はそこで止まります。戦闘は「攻撃側が先制→生存した防御側のみ反撃→防御側撃破時のみ攻撃側が移動」方式です。盤のどこかに見えない地雷（踏むと2ダメージ）・回復アイテム（HP+2）・シールド（攻撃を1回防ぐ）が隠れています。詳しくは「遊び方」をご覧ください。</div>
   </div>
 
   <div id="result-overlay" role="dialog" aria-modal="true" aria-labelledby="resultTitle">
@@ -96,6 +97,7 @@
 <script src="js/icons.js"></script>
 <script src="js/sound.js"></script>
 <script src="js/bgm.js"></script>
+<script src="js/miniatures.js"></script>
 <script src="js/ui.js"></script>
 </body>
 </html>

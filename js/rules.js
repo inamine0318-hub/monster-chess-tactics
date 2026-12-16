@@ -22,17 +22,19 @@
     rock:'スライド移動の駒はここで止まる（通過不可）',
     river:'スライムのみ進入可',
   };
+  // （地雷は地形ではなく隠れた仕掛け。マスの表示・説明には一切出さない）
 
   // CPU思考用の駒価値（社長未確認の部長提案値）
   const PIECE_VALUE = { KING:100, QUEEN:9, ROOK:5, BISHOP:3, KNIGHT:3, PAWN:1 };
 
   // 6x6 固定の地形マップ（上下対称）。川マスの通行制限は社長確定仕様（RIVER_CROSSERS参照）。
+  // 川は社長指示で8マス→4マス（左右の端の列のみ）に削減。
   // 森・岩場の効果は仮設定（TERRAIN_EFFECT参照）：森=被ダメージ-1（最低1）、岩場=スライド駒が停止
   const TERRAIN_MAP = [
     ['grass','forest','grass','grass','forest','grass'],
     ['grass','grass','rock','rock','grass','grass'],
-    ['river','river','grass','grass','river','river'],
-    ['river','river','grass','grass','river','river'],
+    ['river','grass','grass','grass','grass','river'],
+    ['river','grass','grass','grass','grass','river'],
     ['grass','grass','rock','rock','grass','grass'],
     ['grass','forest','grass','grass','forest','grass'],
   ];
@@ -49,6 +51,20 @@
   // 【仮ルール・要社長確認】各陣営この手数に達しても王が倒れなければ引き分け
   const MAX_TURNS_PER_SIDE = 60;
   const MAX_PLIES = MAX_TURNS_PER_SIDE * 2;
+
+  // 【社長指示・細部は仮ルール】隠し地雷：対局ごとにランダムな位置へ、各陣営のエリア（盤の上半分・下半分）に MINES_PER_HALF 個ずつ置く。
+  // 置けるのは「開始時に駒がいない、川以外のマス」。駒がそのマスで止まると爆発して MINE_DAMAGE（地形の軽減なし）。爆発した地雷は消える。
+  // スライドで通過しただけでは爆発しない。どちらの陣営（CPU を含む）にも位置は分からない。
+  const MINES_PER_HALF = 2;
+  const MINE_DAMAGE = 2;
+  // 【社長指示・細部は仮ルール】隠し回復アイテム：地雷と同じく見えない・毎回ランダム。各エリアに HEALS_PER_HALF 個。
+  // 止まった駒の HP を HEAL_AMOUNT 回復（最大HPまで）。一度拾われたら消える。地雷と同じマスには置かない。
+  const HEALS_PER_HALF = 1;
+  const HEAL_AMOUNT = 2;
+  // 【社長指示・細部は仮ルール】隠しシールドアイテム：見えない・毎回ランダム。各エリアに SHIELDS_PER_HALF 個。
+  // 拾った駒は「次に敵駒から受けるダメージ（攻撃・反撃）」を1回だけ0にする（地雷は防げない）。重ねて持てない。
+  // シールドを持っていることは駒に表示される（piece.shield）。
+  const SHIELDS_PER_HALF = 1;
 
   const SLIDE_DIRS = {
     rook:   [[-1,0],[1,0],[0,-1],[0,1]],
@@ -73,13 +89,38 @@
     return pieces;
   }
 
+  // 隠し仕掛け（地雷・回復・シールド）の位置を決める（rng を渡せばテストで再現できる）。同じマスに重ならない
+  function placeHidden(pieces, rng){
+    rng = rng || Math.random;
+    const half = BOARD_SIZE / 2;
+    const mines = [], heals = [], shields = [];
+    for(const [r0, r1] of [[0, half], [half, BOARD_SIZE]]){
+      const spots = [];
+      for(let r=r0; r<r1; r++) for(let c=0; c<BOARD_SIZE; c++){
+        if(TERRAIN_MAP[r][c] !== 'river' && !pieceAt(pieces, r, c)) spots.push({ row:r, col:c });
+      }
+      const take = () => spots.splice(Math.floor(rng() * spots.length), 1)[0];
+      for(let i=0; i<MINES_PER_HALF && spots.length; i++) mines.push(take());
+      for(let i=0; i<HEALS_PER_HALF && spots.length; i++) heals.push(take());
+      for(let i=0; i<SHIELDS_PER_HALF && spots.length; i++) shields.push(take());
+    }
+    return { mines, heals, shields };
+  }
+
   // 対局の状態。winner は 'player' / 'cpu' / null（引き分け or 継続中）
-  function createGame(){
-    return { pieces:buildInitialPieces(), turn:'player', ply:0, passes:0, gameOver:false, winner:null, endReason:null };
+  // mines=まだ爆発していない地雷、heals／shields=まだ拾われていない回復・シールドアイテム（いずれも画面には出さない）、craters=爆発した跡（表示用）
+  function createGame(rng){
+    const pieces = buildInitialPieces();
+    const hidden = placeHidden(pieces, rng);
+    return { pieces, turn:'player', ply:0, passes:0, gameOver:false, winner:null, endReason:null,
+      mines:hidden.mines, heals:hidden.heals, shields:hidden.shields, craters:[] };
   }
 
   function cloneGame(g){
-    return { ...g, pieces:g.pieces.map(p => ({ ...p })) };
+    return { ...g, pieces:g.pieces.map(p => ({ ...p })),
+      mines:(g.mines || []).map(m => ({ ...m })), heals:(g.heals || []).map(m => ({ ...m })),
+      shields:(g.shields || []).map(m => ({ ...m })),
+      craters:(g.craters || []).map(m => ({ ...m })) };
   }
 
   function other(side){ return side === 'player' ? 'cpu' : 'player'; }
@@ -160,7 +201,8 @@
       attackerId:pieceId, owner:attacker.owner,
       from:{ row:attacker.row, col:attacker.col }, to:{ row, col },
       attack:false, defenderId:null, dmgToDefender:0, dmgToAttacker:0,
-      defeated:null, attackerMoved:false, promoted:false,
+      defeated:null, attackerMoved:false, promoted:false, mine:null, heal:null, shieldGot:null,
+      defenderBlocked:false, attackerBlocked:false,
     };
     g.passes = 0;
     const defender = pieceAt(g.pieces, row, col);
@@ -182,6 +224,33 @@
 
     if(!defender){
       moveAttacker();
+      // 地雷：止まったマスに地雷があれば爆発（駒がいたマスには地雷はないので、空きマスへの移動のときだけ起きる）
+      const mi = (g.mines || []).findIndex(m => m.row === row && m.col === col);
+      if(mi >= 0){
+        g.mines.splice(mi, 1);
+        g.craters = (g.craters || []).concat([{ row, col }]);
+        attacker.hp -= MINE_DAMAGE;
+        ev.mine = { row, col, damage:MINE_DAMAGE, killed: attacker.hp <= 0 };
+        if(attacker.hp <= 0){
+          removePiece(attacker);
+          if(g.gameOver) return ev;
+        }
+      }
+      // 回復アイテム：止まったマスにあれば拾って回復（最大HPまで）
+      const hi = (g.heals || []).findIndex(h => h.row === row && h.col === col);
+      if(hi >= 0){
+        g.heals.splice(hi, 1);
+        const before = attacker.hp;
+        attacker.hp = Math.min(PIECE_TYPES[attacker.type].hp, attacker.hp + HEAL_AMOUNT);
+        ev.heal = { row, col, amount: attacker.hp - before };
+      }
+      // シールドアイテム：止まったマスにあれば拾う（重ねて持てない）
+      const si = (g.shields || []).findIndex(h => h.row === row && h.col === col);
+      if(si >= 0){
+        g.shields.splice(si, 1);
+        ev.shieldGot = { row, col, already: !!attacker.shield };
+        attacker.shield = true;
+      }
       finishTurn(g);
       return ev;
     }
@@ -189,12 +258,14 @@
     ev.attack = true;
     ev.defenderId = defender.id;
     ev.dmgToDefender = damageTo(defender, PIECE_TYPES[attacker.type].atk);
+    if(defender.shield){ defender.shield = false; ev.dmgToDefender = 0; ev.defenderBlocked = true; }
     defender.hp -= ev.dmgToDefender;
     if(defender.hp <= 0){
       removePiece(defender);
       moveAttacker();
     } else {
       ev.dmgToAttacker = damageTo(attacker, PIECE_TYPES[defender.type].atk);
+      if(attacker.shield){ attacker.shield = false; ev.dmgToAttacker = 0; ev.attackerBlocked = true; }
       attacker.hp -= ev.dmgToAttacker;
       if(attacker.hp <= 0) removePiece(attacker);
       // 両者生存：どちらも移動せず、その場にとどまる
@@ -213,8 +284,8 @@
 
   const api = {
     BOARD_SIZE, PIECE_TYPES, TERRAIN_LABEL, TERRAIN_EFFECT, PIECE_VALUE, TERRAIN_MAP,
-    BACK_ROW, FRONT_ROW, RIVER_CROSSERS, PROMOTE_TO, MAX_TURNS_PER_SIDE, MAX_PLIES,
-    makePiece, buildInitialPieces, createGame, cloneGame, other, inBounds, pieceAt,
+    BACK_ROW, FRONT_ROW, RIVER_CROSSERS, PROMOTE_TO, MAX_TURNS_PER_SIDE, MAX_PLIES, MINES_PER_HALF, MINE_DAMAGE, HEALS_PER_HALF, HEAL_AMOUNT, SHIELDS_PER_HALF,
+    makePiece, buildInitialPieces, placeHidden, createGame, cloneGame, other, inBounds, pieceAt,
     forwardDir, promotionRow, damageTo, getLegalMoves, hasAnyLegalMove, applyMove, passTurn,
   };
   if(typeof module !== 'undefined' && module.exports) module.exports = api;

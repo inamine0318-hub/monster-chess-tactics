@@ -33,17 +33,16 @@
     return { color:'#ffd23f', crit:false };
   }
 
-  function buildLifeBadge(p, def){
-    const maxHp = def.hp;
-    const st = hpColor(p.hp, maxHp);
-    const dots = Array.from({ length: maxHp }, (_, i) =>
-      '<span class="life-dot'+(i < p.hp ? ' lit' : '')+'"></span>'
+  // HP 表示：駒の下端に、残りHPの数だけ小さなハート（減った分は空のハート）。フィギュアには重ねない。
+  // 枠の色は残HPの割合で3段階（ミニチュア駒のライフプレートと同じ基準）：緑＝十分／琥珀＝減っている／赤＝危険（ハートが点滅）
+  const HEART_PATH = 'M5 8.8 C2 6.6 0 4.7 0 2.7 C0 1.2 1.2 0 2.6 0 C3.6 0 4.4 .5 5 1.4 C5.6 .5 6.4 0 7.4 0 C8.8 0 10 1.2 10 2.7 C10 4.7 8 6.6 5 8.8 Z';
+  function buildHpPlate(p, def){
+    const st = window.Miniatures ? window.Miniatures.plateState(p.hp, def.hp)
+      : { color: p.hp === def.hp ? '#2fe08a' : '#ffb420', crit: p.hp === 1 };
+    const hearts = Array.from({ length: def.hp }, (_, i) =>
+      '<svg class="heart' + (i < p.hp ? ' lit' : '') + '" viewBox="-1 -1 12 11"><path d="' + HEART_PATH + '"/></svg>'
     ).join('');
-    return '<div class="life-dots">'+dots+'</div>'
-      + '<div class="life-badge'+(st.crit ? ' crit' : '')+'">'
-      +   '<svg viewBox="0 0 20 22"><path class="shield-fill" d="M10 1 L18 4 L18 11 C18 16.5 14.5 19.8 10 21.2 C5.5 19.8 2 16.5 2 11 L2 4 Z" fill="'+st.color+'" stroke="#141018" stroke-width="1.1"/></svg>'
-      +   '<span class="life-num">'+p.hp+'</span>'
-      + '</div>';
+    return '<div class="hp-plate' + (st.crit ? ' crit' : '') + '" style="--plate:' + st.color + '" aria-hidden="true">' + hearts + '</div>';
   }
 
   function sideName(owner){ return owner === 'player' ? '自軍' : 'CPU'; }
@@ -90,13 +89,31 @@
       + ' type-' + p.type.toLowerCase();
     let style = '--bob-delay:' + (-(p.id * 0.37) % 2.4).toFixed(2) + 's';
     if(figureAnim === 'lunge') style += ';--lx:' + (fx.attack.dCol * 7) + ';--ly:' + (fx.attack.dRow * 7);
-    const title = sideName(p.owner) + '：' + def.label + '（HP'+p.hp+' / ATK'+def.atk+'）';
+    const title = sideName(p.owner) + '：' + def.label + '（HP'+p.hp+' / ATK'+def.atk+'）' + (p.shield ? '・シールドあり' : '');
+    const shieldBadge = p.shield ? SHIELD_BADGE : '';
+    // 【ビジュアル改修・第1段階】ミニチュア駒が用意された駒種（今は戦士のみ）は js/miniatures.js で描く。表示のみ
+    if(window.Miniatures && window.Miniatures.has(p.type)){
+      const plate = window.Miniatures.plateState(p.hp, def.hp);
+      return '<div class="'+cls+' mini'+(plate.crit ? ' hp-crit' : '')+'" data-pid="'+p.id+'" style="'+style+';--plate:'+plate.color+'" title="'+title+'">'
+        + window.Miniatures.innerHTML(p, def.hp)
+        + shieldBadge
+        + '</div>';
+    }
     return '<div class="'+cls+'" data-pid="'+p.id+'" style="'+style+'" title="'+title+'">'
       + '<div class="figure-base"></div>'
       + '<div class="figure">'+ICONS[p.type]+'</div>'
-      + buildLifeBadge(p, def)
+      + buildHpPlate(p, def)
+      + shieldBadge
       + '</div>';
   }
+
+  // シールドを持っている駒の目印（光る盾）。シールドが発動すると消える
+  const SHIELD_BADGE = '<div class="shield-badge" aria-hidden="true"><svg viewBox="0 0 20 22">'
+    + '<path d="M10 1 L18 4 L18 11 C18 16.5 14.5 19.8 10 21.2 C5.5 19.8 2 16.5 2 11 L2 4 Z" fill="#cfe9ff" stroke="#0d2a4a" stroke-width="1.4"/>'
+    + '<path d="M10 3.4 L15.8 5.6 L15.8 11 C15.8 15 13.4 17.6 10 18.8 C6.6 17.6 4.2 15 4.2 11 L4.2 5.6 Z" fill="#4aa8ff"/>'
+    + '<path d="M10 5.6 L10 16.6 M5.6 9.6 L14.4 9.6" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>'
+    + '<path d="M4.2 5.6 L10 3.4 L10 9 C7.6 9.4 5.6 10.4 4.2 11.6 Z" fill="#fff" opacity=".35"/>'
+    + '</svg></div>';
 
   const DEFEAT_FX = '<div class="defeat-fx"><div class="burst"></div>' + [0,60,120,180,240,300].map(angle =>
     '<div class="shard-wrap" style="transform:rotate('+angle+'deg)"><div class="shard"></div></div>'
@@ -107,7 +124,7 @@
     const board = $('board');
     const selected = game.pieces.find(p => p.id === ui.selectedId) || null;
     const legal = selected ? R.getLegalMoves(selected, game.pieces) : [];
-    const fx = ui.fx || { movedId:null, attack:null, damagedIds:[], defeatedAt:null, hits:[] };
+    const fx = ui.fx || { movedId:null, attack:null, damagedIds:[], defeatedAt:null, hits:[], mineAt:null, healAt:null };
     const playerCanAct = game.turn === 'player' && !game.gameOver;
     // 手番の表示（台座の発光・待機モーション）は盤面のクラスで切り替える＝手番交代で駒を作り直さない
     board.classList.toggle('turn-player', playerCanAct);
@@ -122,11 +139,13 @@
         let aria = (r+1) + '行' + (c+1) + '列、' + R.TERRAIN_LABEL[terrainKey];
         let html = '<div class="mark">' + TERRAIN_ICONS[terrainKey] + '</div>';
         let hasFx = false;
+        // 爆発した地雷の跡（爆発前の地雷は表示しない＝見た目では分からない）
+        if((game.craters || []).some(m => m.row===r && m.col===c)) html += '<div class="crater"></div>';
 
         const p = R.pieceAt(game.pieces, r, c);
         if(p){
           const def = R.PIECE_TYPES[p.type];
-          aria += '、' + sideName(p.owner) + 'の' + def.label + ' HP' + p.hp + '/' + def.hp;
+          aria += '、' + sideName(p.owner) + 'の' + def.label + ' HP' + p.hp + '/' + def.hp + (p.shield ? '、シールドあり' : '');
         }
 
         const legalHere = legal.find(m => m.row===r && m.col===c);
@@ -152,6 +171,14 @@
           if(p.owner === 'player' && playerCanAct) cls += ' selectable';
         } else if(fx.defeatedAt && fx.defeatedAt.row===r && fx.defeatedAt.col===c){
           html += DEFEAT_FX;
+          hasFx = true;
+        }
+        if(fx.healAt && fx.healAt.row===r && fx.healAt.col===c){
+          html += '<div class="heal-glow"></div>';
+          hasFx = true;
+        }
+        if(fx.mineAt && fx.mineAt.row===r && fx.mineAt.col===c){
+          html += '<div class="mine-blast"></div>';
           hasFx = true;
         }
         if(fx.attack && fx.attack.targetRow===r && fx.attack.targetCol===c){
@@ -259,7 +286,7 @@
 
   // 着手の出来事（rules.js の applyMove の戻り値）→ 演出データ
   function fxFromEvent(ev){
-    const fx = { movedId: ev.attackerMoved ? ev.attackerId : null, attack:null, damagedIds:[], defeatedAt:null, hits:[] };
+    const fx = { movedId: ev.attackerMoved ? ev.attackerId : null, attack:null, damagedIds:[], defeatedAt:null, hits:[], mineAt:null, healAt:null };
     if(ev.attack){
       fx.attack = {
         attackerId:ev.attackerId,
@@ -272,18 +299,44 @@
       }
       if(!ev.defeated || ev.defeated.id !== ev.defenderId){
         fx.damagedIds.push(ev.defenderId);
-        fx.hits.push({ row:ev.to.row, col:ev.to.col, text:'-' + ev.dmgToDefender, kind:'dmg' });
+        fx.hits.push(ev.defenderBlocked
+          ? { row:ev.to.row, col:ev.to.col, text:'🛡 防御！', kind:'block' }
+          : { row:ev.to.row, col:ev.to.col, text:'-' + ev.dmgToDefender, kind:'dmg' });
         if(!ev.defeated){ // 反撃を受けた攻撃側も生存
           fx.damagedIds.push(ev.attackerId);
-          fx.hits.push({ row:ev.from.row, col:ev.from.col, text:'-' + ev.dmgToAttacker, kind:'dmg' });
+          fx.hits.push(ev.attackerBlocked
+            ? { row:ev.from.row, col:ev.from.col, text:'🛡 防御！', kind:'block' }
+            : { row:ev.from.row, col:ev.from.col, text:'-' + ev.dmgToAttacker, kind:'dmg' });
         }
       }
+    }
+    if(ev.mine){
+      fx.mineAt = { row:ev.mine.row, col:ev.mine.col };
+      if(ev.mine.killed){
+        fx.defeatedAt = { row:ev.mine.row, col:ev.mine.col };
+        fx.hits.push({ row:ev.mine.row, col:ev.mine.col, text:'地雷！撃破', kind:'ko' });
+      } else {
+        fx.damagedIds.push(ev.attackerId);
+        fx.hits.push({ row:ev.mine.row, col:ev.mine.col, text:'地雷！ -' + ev.mine.damage, kind:'dmg' });
+      }
+    }
+    if(ev.shieldGot){
+      fx.healAt = { row:ev.shieldGot.row, col:ev.shieldGot.col };
+      fx.hits.push({ row:ev.shieldGot.row, col:ev.shieldGot.col, text:'🛡 シールド', kind:'block' });
+    }
+    if(ev.heal){
+      fx.healAt = { row:ev.heal.row, col:ev.heal.col };
+      fx.hits.push({ row:ev.heal.row, col:ev.heal.col, text:'回復 +' + ev.heal.amount, kind:'heal' });
     }
     if(ev.promoted) fx.hits.push({ row:ev.to.row, col:ev.to.col, text:'進化！', kind:'promo' });
     return fx;
   }
 
   function soundFor(ev){
+    if(ev.mine) return 'mine';
+    if(ev.heal) return 'heal';
+    if(ev.shieldGot) return 'shield';
+    if(ev.defenderBlocked || ev.attackerBlocked) return 'block';
     if(ev.promoted) return 'promote';
     if(ev.defeated) return 'ko';
     if(ev.attack) return 'attack';
@@ -301,7 +354,7 @@
   }
 
   function commitMove(pieceId, row, col){
-    ui.notice = '';
+    if(game.turn === 'player') ui.notice = ''; // お知らせ（地雷など）はプレイヤーが次に指すまで残す
     const oldRect = capturePieceRect(pieceId);
     const ev = R.applyMove(game, pieceId, row, col);
     ui.selectedId = null;
@@ -309,6 +362,18 @@
     ui.fx = fxFromEvent(ev);
     ui.fxSerial += 1;
     window.Sound.play(soundFor(ev));
+    // 隠し仕掛けが発動したら、それより前には戻せない（試しに踏んで場所を探れないように）
+    const who = ev.owner === 'player' ? 'あなた' : 'CPU';
+    if(ev.mine){
+      ui.history = [];
+      ui.notice = who + 'の駒が地雷を踏みました！（爆発より前には戻せません）';
+    } else if(ev.heal){
+      ui.history = [];
+      ui.notice = who + 'の駒が回復アイテムを拾いました！（' + (ev.heal.amount > 0 ? 'HP+' + ev.heal.amount : 'HPは満タンだったので効果なし') + '。拾う前には戻せません）';
+    } else if(ev.shieldGot){
+      ui.history = [];
+      ui.notice = who + 'の駒がシールドを拾いました！' + (ev.shieldGot.already ? '（すでに持っていたので効果なし）' : '（次に受ける攻撃を1回防ぎます）') + '（拾う前には戻せません）';
+    }
     resolveAutoPass();
     renderBoard();
     flipAnimateMove(pieceId, oldRect);
@@ -465,10 +530,23 @@
       + '</ul>'
       + '<h3>駒</h3><table>'+rows+'</table>'
       + '<h3>地形</h3><ul>'+terrain+'</ul>'
+      + '<h3>隠し地雷 <span class="tentative">（細かい点は仮ルール）</span></h3><ul>'
+      +   '<li>対局ごとにランダムな場所に、各陣営のエリアに'+R.MINES_PER_HALF+'個ずつ（合計'+(R.MINES_PER_HALF*2)+'個）埋まっています。見た目では分かりません。CPU にも分かりません。</li>'
+      +   '<li>駒が地雷のマスで止まると爆発し、'+R.MINE_DAMAGE+'ダメージ（森でも軽減なし）。スライドで通り過ぎるだけなら爆発しません。</li>'
+      +   '<li>爆発した地雷はなくなり、跡が残ります。爆発より前には「1手戻す」で戻れません。</li>'
+      + '</ul>'
+      + '<h3>隠し回復アイテム <span class="tentative">（細かい点は仮ルール）</span></h3><ul>'
+      +   '<li>対局ごとにランダムな場所に、各陣営のエリアに'+R.HEALS_PER_HALF+'個ずつ（合計'+(R.HEALS_PER_HALF*2)+'個）隠れています。見た目では分からず、CPU にも分かりません。</li>'
+      +   '<li>駒がそのマスで止まると拾って HP が'+R.HEAL_AMOUNT+'回復（最大HPまで）。拾われたアイテムはなくなります。通り過ぎるだけでは拾いません。</li>'
+      + '</ul>'
       + '<h3>特別ルール <span class="tentative">（仮ルール）</span></h3><ul>'
       +   '<li>スライムが敵陣の一番奥の列に着くと<b>'+R.PIECE_TYPES[R.PROMOTE_TO].label+'</b>に進化します（HP全快）。</li>'
       +   '<li>動かせる駒がない側は手番をパスします。両陣営とも動けなければ引き分け。</li>'
       +   '<li>各陣営 '+R.MAX_TURNS_PER_SIDE+' 手を過ぎても決着しなければ引き分け。</li>'
+      + '</ul>'
+      + '<h3>隠しシールドアイテム <span class="tentative">（細かい点は仮ルール）</span></h3><ul>'
+      +   '<li>対局ごとにランダムな場所に、各陣営のエリアに'+R.SHIELDS_PER_HALF+'個ずつ隠れています。見た目では分からず、CPU にも分かりません。</li>'
+      +   '<li>拾った駒には盾のマークが付き、次に敵駒から受けるダメージ（攻撃・反撃）を1回だけ防ぎます。防ぐとマークは消えます。地雷は防げません。重ねて持つことはできません。</li>'
       + '</ul>'
       + '<h3>CPU の強さ</h3><ul>'
       +   '<li>やさしい：先を少し読むが、ときどき悪い手を選ぶ。</li>'
@@ -542,6 +620,7 @@
   }
 
   // ---- 初期化 ----
+  if(window.Miniatures) document.body.insertAdjacentHTML('beforeend', window.Miniatures.DEFS); // ミニチュア駒の共有グラデーション
   spawnEmbers();
   renderLegend();
   renderRules();

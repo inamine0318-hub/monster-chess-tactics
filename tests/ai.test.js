@@ -7,7 +7,7 @@ const AI = require('../js/ai');
 function gameWith(pieces, turn = 'cpu'){
   return {
     pieces: pieces.map(([type, owner, row, col, hp], id) => ({ ...R.makePiece(id, type, owner, row, col), ...(hp != null ? { hp } : {}) })),
-    turn, ply:0, passes:0, gameOver:false, winner:null, endReason:null,
+    turn, ply:0, passes:0, gameOver:false, winner:null, endReason:null, mines:[], heals:[], shields:[], craters:[],
   };
 }
 const fixedRng = () => 0.5;
@@ -57,4 +57,25 @@ test('評価：駒が多い側が有利と評価される', () => {
   const g = gameWith([['KING','cpu',0,0], ['QUEEN','cpu',0,1], ['KING','player',5,5]]);
   assert.ok(AI.evaluate(g, 'cpu') > 0);
   assert.ok(AI.evaluate(g, 'player') < 0);
+});
+
+test('地雷・回復・シールドアイテムの位置は CPU の判断に使われない（あってもなくても同じ手を選ぶ）', () => {
+  for(let k=0; k<10; k++){
+    const g = R.createGame();
+    g.turn = 'cpu';
+    const without = R.cloneGame(g); without.mines = [];
+    // CPU の手の先に地雷を置いても判断は変わらない
+    const m0 = AI.chooseMove(without, 'normal', fixedRng);
+    g.mines = [{ row:m0.row, col:m0.col }];
+    const m1 = AI.chooseMove(g, 'normal', fixedRng);
+    assert.deepEqual(m1, m0);
+    // 回復アイテムを置いても同じ
+    g.mines = []; g.heals = [{ row:m0.row, col:m0.col }];
+    assert.deepEqual(AI.chooseMove(g, 'normal', fixedRng), m0);
+    g.heals = []; g.shields = [{ row:m0.row, col:m0.col }];
+    assert.deepEqual(AI.chooseMove(g, 'normal', fixedRng), m0);
+    g.shields = [];
+    g.mines = [{ row:m0.row, col:m0.col }];
+    assert.equal(g.mines.length, 1); // 考えるだけで実際の地雷は消えない
+  }
 });
