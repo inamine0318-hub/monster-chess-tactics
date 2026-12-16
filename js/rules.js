@@ -15,27 +15,40 @@
     PAWN:   { hp:1, atk:1, label:'スライム',     moveType:'pawn',   moveText:'周囲8方向に1マス（将棋の王将と同じ）・川を渡れる' },
     // 【社長指示で追加・能力は仮ルール】
     ARCHER: { hp:2, atk:1, label:'弓兵',         moveType:'archer', moveText:'縦横に1マス移動／縦横ちょうど2マス先の敵を射撃（反撃なし・その場から動かない）' },
+    // 【社長指示・能力は仮ルール】戦士の1体を置き換える新駒
+    FIGHTER:{ hp:4, atk:2, label:'格闘家',       moveType:'fighter', moveText:'縦横に1〜2マス（駒は飛び越えられない）' },
     WYVERN: { hp:3, atk:2, label:'ワイバーン',   moveType:'wyvern', moveText:'8方向に1〜2マス飛ぶ（駒・岩場・川を飛び越える。川には着地できない）' },
   };
 
-  const TERRAIN_LABEL = { grass:'草地', forest:'森', rock:'岩場', river:'川', swamp:'沼' };
+  const TERRAIN_LABEL = { grass:'草地', forest:'森', rock:'岩場', river:'川', swamp:'沼',
+    lava:'溶岩', warp:'ワープ魔法陣', ice:'氷', spring:'回復の泉' };
+  // 【社長指示・数値や細部は仮ルール】溶岩・ワープ魔法陣・氷・沼にはまる・回復の泉
   const TERRAIN_EFFECT = {
     grass:'効果なし',
     forest:'この上の駒は受けるダメージ-1（最低1）',
     rock:'スライド移動の駒はここで止まる（通過不可）',
     river:'スライムのみ進入可',
-    swamp:'この上の駒の与えるダメージ-1（最低1）',
+    swamp:'止まった駒は次の自分の手番に動けない（はまる）。この上の駒の与えるダメージ-1（最低1）',
+    lava:'止まると1ダメージ（シールドで防げる。森の軽減なし）。通過は平気',
+    warp:'止まると対になる魔法陣へ瞬間移動（移動先に駒がいるときは移動しない）',
+    ice:'止まると同じ向きにもう1マス滑る（滑った先が空いているときだけ）',
+    spring:'自分の手番の終わりに泉の上にいる駒は HP+1（最大HPまで）',
   };
+  const LAVA_DAMAGE = 1;
+  const SPRING_HEAL = 1;
+  // 隠し仕掛け（地雷・回復・シールド）を置かない地形（地形の仕掛けと重ねない）
+  const NO_HIDDEN_ON = ['river', 'lava', 'warp', 'ice', 'spring'];
   // （地雷は地形ではなく隠れた仕掛け。マスの表示・説明には一切出さない）
 
   // CPU思考用の駒価値（社長未確認の部長提案値）
-  const PIECE_VALUE = { KING:100, QUEEN:9, ROOK:5, BISHOP:3, KNIGHT:3, PAWN:1, ARCHER:3, WYVERN:4 };
+  const PIECE_VALUE = { KING:100, QUEEN:9, ROOK:5, BISHOP:3, KNIGHT:3, PAWN:1, ARCHER:3, WYVERN:4, FIGHTER:4 };
 
-  // 【社長指示・地形の並びは仮】戦うフィールドは対局ごとに3種類からランダム。どれも上下対称（両陣営が公平）。
+  // 【社長指示・地形の並びは仮】ステージは6種類。対局前に選ぶ（ランダムも可）。どれも上下対称か点対称（両陣営が公平）。
   // 行0〜1＝CPU陣地、行6〜7＝プレイヤー陣地。川マスの通行制限は社長確定仕様（RIVER_CROSSERS参照）。
-  const g_='grass', f_='forest', k_='rock', r_='river', s_='swamp';
+  // warps：ワープ魔法陣の組（[[行,列],[行,列]]）。片方に止まるともう片方へ移動する
+  const g_='grass', f_='forest', k_='rock', r_='river', s_='swamp', l_='lava', w_='warp', i_='ice', p_='spring';
   const FIELDS = {
-    canyon: { label:'大河の渓谷', text:'中央を川が横切る。渡れるのは4本の橋だけ（スライムは川も渡れる）',
+    canyon: { label:'大河の渓谷', text:'中央を大河が横切る。歩いて渡れるのは4本の橋だけ（スライムは川も渡れる）',
       map:[
         [g_,f_,g_,g_,g_,g_,f_,g_],
         [g_,g_,g_,g_,g_,g_,g_,g_],
@@ -46,27 +59,62 @@
         [g_,g_,g_,g_,g_,g_,g_,g_],
         [g_,f_,g_,g_,g_,g_,f_,g_],
       ] },
-    fortress: { label:'岩山の要塞', text:'岩場がスライド移動の駒を止める。中央は森の丘',
+    fortress: { label:'火山の要塞', text:'中央の森を岩の城壁が囲み、外側に溶岩が流れる。溶岩に止まると1ダメージ',
       map:[
         [g_,g_,g_,g_,g_,g_,g_,g_],
         [g_,g_,g_,g_,g_,g_,g_,g_],
-        [g_,g_,k_,g_,g_,k_,g_,g_],
-        [g_,k_,g_,f_,f_,g_,k_,g_],
-        [g_,k_,g_,f_,f_,g_,k_,g_],
-        [g_,g_,k_,g_,g_,k_,g_,g_],
+        [g_,l_,k_,k_,k_,k_,l_,g_],
+        [l_,g_,k_,f_,f_,k_,g_,l_],
+        [l_,g_,k_,f_,f_,k_,g_,l_],
+        [g_,l_,k_,k_,k_,k_,l_,g_],
         [g_,g_,g_,g_,g_,g_,g_,g_],
         [g_,g_,g_,g_,g_,g_,g_,g_],
       ] },
-    marsh: { label:'湿地の森', text:'森が多く守りやすい。沼の上からの攻撃は弱まる',
+    ruins: { label:'魔法の遺跡', text:'2組のワープ魔法陣が盤の対角をつなぐ。石柱がスライド移動の駒を止める',
       map:[
+        [g_,g_,g_,g_,g_,g_,g_,g_],
+        [g_,g_,g_,g_,g_,g_,g_,g_],
+        [g_,w_,g_,g_,g_,g_,w_,g_],
+        [g_,g_,k_,g_,g_,k_,g_,g_],
+        [g_,g_,k_,g_,g_,k_,g_,g_],
+        [g_,w_,g_,g_,g_,g_,w_,g_],
+        [g_,g_,g_,g_,g_,g_,g_,g_],
+        [g_,g_,g_,g_,g_,g_,g_,g_],
+      ],
+      warps:[ [[2,1],[5,6]], [[2,6],[5,1]] ] },
+    ice: { label:'氷の湖', text:'盤の中央が凍った湖。氷に止まると同じ向きにもう1マス滑る',
+      map:[
+        [g_,g_,g_,g_,g_,g_,g_,g_],
+        [g_,g_,g_,g_,g_,g_,g_,g_],
+        [g_,f_,i_,i_,i_,i_,f_,g_],
+        [g_,i_,i_,i_,i_,i_,i_,g_],
+        [g_,i_,i_,i_,i_,i_,i_,g_],
+        [g_,f_,i_,i_,i_,i_,f_,g_],
+        [g_,g_,g_,g_,g_,g_,g_,g_],
+        [g_,g_,g_,g_,g_,g_,g_,g_],
+      ] },
+    // 湿地の森は「盤を180度回すと同じ形」（点対称）。斜めに連なる沼でも両陣営が公平になる
+    marsh: { label:'湿地の森', text:'斜めに連なる沼と森。沼に止まるとはまって次の手番に動けない',
+      map:[
+        [g_,f_,g_,g_,g_,g_,g_,g_],
+        [g_,g_,g_,g_,g_,g_,f_,g_],
+        [s_,s_,g_,f_,g_,g_,s_,g_],
+        [g_,s_,f_,g_,g_,s_,s_,g_],
+        [g_,s_,s_,g_,g_,f_,s_,g_],
+        [g_,s_,g_,g_,f_,g_,s_,s_],
+        [g_,f_,g_,g_,g_,g_,g_,g_],
+        [g_,g_,g_,g_,g_,g_,f_,g_],
+      ] },
+    temple: { label:'聖なる神殿', text:'4つの回復の泉。手番の終わりに泉の上の駒は HP+1。泉の取り合いになる',
+      map:[
+        [g_,g_,g_,g_,g_,g_,g_,g_],
+        [g_,g_,g_,g_,g_,g_,g_,g_],
+        [g_,f_,g_,g_,g_,g_,f_,g_],
+        [g_,p_,g_,k_,k_,g_,p_,g_],
+        [g_,p_,g_,k_,k_,g_,p_,g_],
         [g_,f_,g_,g_,g_,g_,f_,g_],
         [g_,g_,g_,g_,g_,g_,g_,g_],
-        [f_,g_,s_,f_,f_,s_,g_,f_],
-        [g_,s_,f_,g_,g_,f_,s_,g_],
-        [g_,s_,f_,g_,g_,f_,s_,g_],
-        [f_,g_,s_,f_,f_,s_,g_,f_],
         [g_,g_,g_,g_,g_,g_,g_,g_],
-        [g_,f_,g_,g_,g_,g_,f_,g_],
       ] },
   };
   const FIELD_KEYS = Object.keys(FIELDS);
@@ -75,7 +123,8 @@
   const TERRAIN_MAP = DEFAULT_TERRAIN;
 
   // 8x8盤・各陣営16駒（社長指示：チェスと同じ数。奥の列に新駒の弓兵・ワイバーン）
-  const BACK_ROW  = ['ROOK','KNIGHT','BISHOP','QUEEN','KING','ARCHER','WYVERN','ROOK'];
+  // 社長指示：複数体いるのはスライムだけ（戦士の1体を格闘家に）
+  const BACK_ROW  = ['ROOK','KNIGHT','BISHOP','QUEEN','KING','ARCHER','WYVERN','FIGHTER'];
   const FRONT_ROW = ['PAWN','PAWN','PAWN','PAWN','PAWN','PAWN','PAWN','PAWN'];
 
   // 川マスを通行できる駒タイプ（社長確定：小型モンスター＝pawnのみ）
@@ -105,7 +154,10 @@
     rook:   [[-1,0],[1,0],[0,-1],[0,1]],
     bishop: [[-1,-1],[-1,1],[1,-1],[1,1]],
     queen:  [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[-1,1],[1,-1],[1,1]],
+    fighter:[[-1,0],[1,0],[0,-1],[0,1]],
   };
+  // スライド移動の最大マス数（書いていない駒は何マスでも）
+  const SLIDE_RANGE = { fighter:2 };
   const KNIGHT_OFFSETS = [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
   const KING_OFFSETS   = [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
   const ORTHO = [[-1,0],[1,0],[0,-1],[0,1]];
@@ -134,7 +186,7 @@
     for(const [r0, r1] of [[0, half], [half, BOARD_SIZE]]){
       const spots = [];
       for(let r=r0; r<r1; r++) for(let c=0; c<BOARD_SIZE; c++){
-        if(terrain[r][c] !== 'river' && !pieceAt(pieces, r, c)) spots.push({ row:r, col:c });
+        if(!NO_HIDDEN_ON.includes(terrain[r][c]) && !pieceAt(pieces, r, c)) spots.push({ row:r, col:c });
       }
       // 左右に偏らないよう、置いた数が少ない側（盤の左半分／右半分）から選ぶ
       const placed = { L:0, R:0 };
@@ -165,11 +217,12 @@
     const pieces = buildInitialPieces();
     const hidden = placeHidden(pieces, rng, terrain);
     return { pieces, turn:'player', ply:0, passes:0, gameOver:false, winner:null, endReason:null,
-      field, terrain, mines:hidden.mines, heals:hidden.heals, shields:hidden.shields, craters:[] };
+      field, terrain, warps:FIELDS[field].warps || [],
+      mines:hidden.mines, heals:hidden.heals, shields:hidden.shields, craters:[] };
   }
 
   function cloneGame(g){
-    return { ...g, pieces:g.pieces.map(p => ({ ...p })),
+    return { ...g, pieces:g.pieces.map(p => ({ ...p })), warps:g.warps,
       mines:(g.mines || []).map(m => ({ ...m })), heals:(g.heals || []).map(m => ({ ...m })),
       shields:(g.shields || []).map(m => ({ ...m })),
       craters:(g.craters || []).map(m => ({ ...m })) };
@@ -207,6 +260,7 @@
     const isRiver = (r,c) => terrain[r][c] === 'river';
     const isRock = (r,c) => terrain[r][c] === 'rock';
     const moves = [];
+    if(piece.stuck > 0) return moves; // 沼にはまっている駒は動けない
     const def = PIECE_TYPES[piece.type];
     const canCross = RIVER_CROSSERS.includes(def.moveType);
     const add = (r,c) => {
@@ -236,8 +290,9 @@
       KING_OFFSETS.forEach(([dr,dc]) => add(piece.row+dr, piece.col+dc));
     } else {
       SLIDE_DIRS[def.moveType].forEach(([dr,dc]) => {
-        let r = piece.row+dr, c = piece.col+dc;
-        while(inBounds(r,c)){
+        let r = piece.row+dr, c = piece.col+dc, steps = 0;
+        const range = SLIDE_RANGE[def.moveType] || Infinity;
+        while(inBounds(r,c) && steps++ < range){
           if(!canCross && isRiver(r,c)) break; // 川の手前で止まる
           const target = pieceAt(pieces, r, c);
           if(target){
@@ -261,8 +316,22 @@
     g.gameOver = true; g.winner = winner; g.endReason = reason;
   }
 
-  // 手番を進め、手数上限の引き分けを判定する
-  function finishTurn(g){
+  // 手番を進め、手数上限の引き分けを判定する。
+  // 手番を終える側について：回復の泉の上の駒を回復し、沼にはまった駒の残り手番を1つ減らす
+  function finishTurn(g, ev){
+    const terrain = terrainOf(g);
+    for(const p of g.pieces){
+      if(p.owner !== g.turn) continue;
+      if(terrain[p.row][p.col] === 'spring'){
+        const max = PIECE_TYPES[p.type].hp;
+        if(p.hp < max){
+          const amount = Math.min(SPRING_HEAL, max - p.hp);
+          p.hp += amount;
+          if(ev) ev.springs.push({ id:p.id, row:p.row, col:p.col, amount });
+        }
+      }
+      if(p.stuck > 0) p.stuck -= 1;
+    }
     g.turn = other(g.turn);
     g.ply += 1;
     if(!g.gameOver && g.ply >= MAX_PLIES) endGame(g, null, 'turnLimit');
@@ -271,6 +340,7 @@
   // 駒を (row,col) へ動かす（攻撃を含む）。g を書き換え、演出用の出来事を返す。
   // 戦闘：攻撃側が先制 → 生存した防御側のみ反撃 → 防御側撃破時のみ攻撃側が移動
   // 弓兵の射撃（離れたマスへの攻撃）は反撃を受けず、倒しても弓兵は動かない
+  // 駒が止まったあとの順番：氷で滑る → ワープ → 隠し仕掛け（地雷・回復・シールド）→ 溶岩 → 沼にはまる
   function applyMove(g, pieceId, row, col){
     const terrain = terrainOf(g);
     const attacker = g.pieces.find(p => p.id === pieceId);
@@ -280,56 +350,105 @@
       attack:false, defenderId:null, dmgToDefender:0, dmgToAttacker:0,
       defeated:null, attackerMoved:false, promoted:false, mine:null, heal:null, shieldGot:null,
       defenderBlocked:false, attackerBlocked:false, ranged:false,
+      slide:null, warp:null, lava:null, stuck:null, springs:[], end:null,
     };
     g.passes = 0;
     const defender = pieceAt(g.pieces, row, col);
+    const canCross = RIVER_CROSSERS.includes(PIECE_TYPES[attacker.type].moveType);
 
-    const moveAttacker = () => {
-      attacker.row = row; attacker.col = col;
-      ev.attackerMoved = true;
-      if(attacker.type === 'PAWN' && row === promotionRow(attacker.owner)){
+    const placeAt = (r, c) => {
+      attacker.row = r; attacker.col = c;
+      if(attacker.type === 'PAWN' && r === promotionRow(attacker.owner)){
         attacker.type = PROMOTE_TO;
         attacker.hp = PIECE_TYPES[PROMOTE_TO].hp;
         ev.promoted = true;
       }
+    };
+    const moveAttacker = () => {
+      placeAt(row, col);
+      ev.attackerMoved = true;
     };
     const removePiece = (p) => {
       ev.defeated = { id:p.id, type:p.type, owner:p.owner, row:p.row, col:p.col };
       g.pieces = g.pieces.filter(x => x.id !== p.id);
       if(p.type === 'KING') endGame(g, other(p.owner), 'king');
     };
-
-    if(!defender){
-      moveAttacker();
-      // 地雷：止まったマスに地雷があれば爆発（駒がいたマスには地雷はないので、空きマスへの移動のときだけ起きる）
-      const mi = (g.mines || []).findIndex(m => m.row === row && m.col === col);
-      if(mi >= 0){
-        g.mines.splice(mi, 1);
-        g.craters = (g.craters || []).concat([{ row, col }]);
-        attacker.hp -= MINE_DAMAGE;
-        ev.mine = { row, col, damage:MINE_DAMAGE, killed: attacker.hp <= 0 };
-        if(attacker.hp <= 0){
-          removePiece(attacker);
-          if(g.gameOver) return ev;
+    // 止まったマスの効果。駒が倒れたら false
+    const land = () => {
+      // 氷：来た向きにもう1マス滑る（盤内・空きマス・入れるマスのときだけ。1回だけ）
+      if(terrain[attacker.row][attacker.col] === 'ice'){
+        const dr = Math.sign(row - ev.from.row), dc = Math.sign(col - ev.from.col);
+        const nr = attacker.row + dr, nc = attacker.col + dc;
+        if((dr || dc) && inBounds(nr, nc) && !pieceAt(g.pieces, nr, nc) && (canCross || terrain[nr][nc] !== 'river')){
+          ev.slide = { from:{ row:attacker.row, col:attacker.col }, to:{ row:nr, col:nc } };
+          placeAt(nr, nc);
         }
       }
+      // ワープ魔法陣：対になる魔法陣が空いていれば瞬間移動
+      if(terrain[attacker.row][attacker.col] === 'warp'){
+        for(const [a, b] of (g.warps || [])){
+          const here = (a[0] === attacker.row && a[1] === attacker.col) ? b : (b[0] === attacker.row && b[1] === attacker.col) ? a : null;
+          if(here && !pieceAt(g.pieces, here[0], here[1])){
+            ev.warp = { from:{ row:attacker.row, col:attacker.col }, to:{ row:here[0], col:here[1] } };
+            placeAt(here[0], here[1]);
+            break;
+          }
+        }
+      }
+      const fr = attacker.row, fc = attacker.col;
+      // 地雷：止まったマスに地雷があれば爆発
+      const mi = (g.mines || []).findIndex(m => m.row === fr && m.col === fc);
+      if(mi >= 0){
+        g.mines.splice(mi, 1);
+        g.craters = (g.craters || []).concat([{ row:fr, col:fc }]);
+        attacker.hp -= MINE_DAMAGE;
+        ev.mine = { row:fr, col:fc, damage:MINE_DAMAGE, killed: attacker.hp <= 0 };
+        if(attacker.hp <= 0){ removePiece(attacker); return false; }
+      }
       // 回復アイテム：止まったマスにあれば拾って回復（最大HPまで）
-      const hi = (g.heals || []).findIndex(h => h.row === row && h.col === col);
+      const hi = (g.heals || []).findIndex(h => h.row === fr && h.col === fc);
       if(hi >= 0){
         g.heals.splice(hi, 1);
         const before = attacker.hp;
         attacker.hp = Math.min(PIECE_TYPES[attacker.type].hp, attacker.hp + HEAL_AMOUNT);
-        ev.heal = { row, col, amount: attacker.hp - before };
+        ev.heal = { row:fr, col:fc, amount: attacker.hp - before };
       }
       // シールドアイテム：止まったマスにあれば拾う（重ねて持てない）
-      const si = (g.shields || []).findIndex(h => h.row === row && h.col === col);
+      const si = (g.shields || []).findIndex(h => h.row === fr && h.col === fc);
       if(si >= 0){
         g.shields.splice(si, 1);
-        ev.shieldGot = { row, col, already: !!attacker.shield };
+        ev.shieldGot = { row:fr, col:fc, already: !!attacker.shield };
         attacker.shield = true;
       }
-      finishTurn(g);
+      // 溶岩：1ダメージ（シールドで防げる）
+      if(terrain[fr][fc] === 'lava'){
+        if(attacker.shield){
+          attacker.shield = false;
+          ev.lava = { row:fr, col:fc, damage:0, blocked:true, killed:false };
+        } else {
+          attacker.hp -= LAVA_DAMAGE;
+          ev.lava = { row:fr, col:fc, damage:LAVA_DAMAGE, blocked:false, killed: attacker.hp <= 0 };
+          if(attacker.hp <= 0){ removePiece(attacker); return false; }
+        }
+      }
+      // 沼：はまって次の自分の手番に動けない（この手番の終わりに1減るので2を入れる）
+      if(terrain[fr][fc] === 'swamp'){
+        attacker.stuck = 2;
+        ev.stuck = { row:fr, col:fc };
+      }
+      return true;
+    };
+    const done = () => {
+      if(!g.gameOver) finishTurn(g, ev);
+      const a = g.pieces.find(p => p.id === pieceId);
+      ev.end = a ? { row:a.row, col:a.col } : null;
       return ev;
+    };
+
+    if(!defender){
+      moveAttacker();
+      land();
+      return done();
     }
 
     ev.attack = true;
@@ -340,7 +459,8 @@
     defender.hp -= ev.dmgToDefender;
     if(defender.hp <= 0){
       removePiece(defender);
-      if(!ev.ranged) moveAttacker();
+      if(g.gameOver) return done();
+      if(!ev.ranged){ moveAttacker(); land(); }
     } else if(!ev.ranged){
       ev.dmgToAttacker = attackDamage(defender, attacker, terrain);
       if(attacker.shield){ attacker.shield = false; ev.dmgToAttacker = 0; ev.attackerBlocked = true; }
@@ -348,9 +468,7 @@
       if(attacker.hp <= 0) removePiece(attacker);
       // 両者生存：どちらも移動せず、その場にとどまる
     }
-    if(g.gameOver) return ev;
-    finishTurn(g);
-    return ev;
+    return done();
   }
 
   // 【仮ルール・要社長確認】動かせる駒が1つもない側は手番をパスする。両陣営が続けてパスしたら引き分け。
@@ -362,7 +480,7 @@
 
   const api = {
     BOARD_SIZE, PIECE_TYPES, TERRAIN_LABEL, TERRAIN_EFFECT, PIECE_VALUE, TERRAIN_MAP, FIELDS, FIELD_KEYS, DEFAULT_TERRAIN,
-    BACK_ROW, FRONT_ROW, RIVER_CROSSERS, PROMOTE_TO, MAX_TURNS_PER_SIDE, MAX_PLIES, MINES_PER_HALF, MINE_DAMAGE, HEALS_PER_HALF, HEAL_AMOUNT, SHIELDS_PER_HALF,
+    BACK_ROW, FRONT_ROW, RIVER_CROSSERS, PROMOTE_TO, MAX_TURNS_PER_SIDE, MAX_PLIES, MINES_PER_HALF, MINE_DAMAGE, HEALS_PER_HALF, HEAL_AMOUNT, SHIELDS_PER_HALF, LAVA_DAMAGE, SPRING_HEAL, NO_HIDDEN_ON,
     makePiece, buildInitialPieces, placeHidden, createGame, cloneGame, other, inBounds, pieceAt,
     forwardDir, promotionRow, damageTo, attackDamage, terrainOf, getLegalMoves, hasAnyLegalMove, applyMove, passTurn,
   };

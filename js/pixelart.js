@@ -53,6 +53,26 @@
       '.......k3k3k....',
       '......kkk.kkk...',
     ],
+    // 格闘家：はちまき・道着・大きなこぶし
+    FIGHTER: [
+      '.....kkkkkk.....',
+      '....kBBBBBBk....',
+      '....k111111k11..',
+      '....kffffffk.11.',
+      '....kfekkefk....',
+      '....kffffffk....',
+      '.....kfFFfk.....',
+      '..kkkwwwwwwkkk..',
+      '.kffkw1ww1wkffk.',
+      'kfffkwwwwwwkfffk',
+      'kfFfkwwwwwwkfFfk',
+      '.kk.k333333k.kk.',
+      '....kwwwwwwk....',
+      '....kwwkkwwk....',
+      '....kwwk.kwwk...',
+      '....kffk..kffk..',
+      '...kkkk...kkkk..',
+    ],
     // 古代ロボット（王）：王冠・赤い単眼・角ばった体
     KING: [
       '....y..yy..y....',
@@ -263,6 +283,82 @@
       'adaaaaaaaadaaaaa',
       'aaaaaaaaaaaaaaaa',
     ],
+    // 溶岩：a=溶岩 b=明るい筋 c=黄色く光る所 d=冷えた岩
+    lava: [
+      'aabbaaaaabbbaaaa',
+      'abccbaaabcccbaaa',
+      'abccbbabbccbaaba',
+      'aabbaabcbbbaabcb',
+      'aaaaabccbaaaabcb',
+      'aadaabbbaaadaaba',
+      'aaaaaaaaaaaaaaaa',
+      'abbaaaaabbaaadaa',
+      'bccbaaabccbaaaaa',
+      'bccbbaabcbbaaaaa',
+      'abbabbaabaabbbaa',
+      'aaaabccbaaabccba',
+      'adaabccbaaabcccb',
+      'aaaaabbaaaaabbba',
+      'aaaaaaaadaaaaaaa',
+      'aabbaaaaaaabbaaa',
+    ],
+    // ワープ魔法陣：a=床 b=光る輪 c=紋様 d=床の暗い所
+    warp: [
+      'dadaaaaaaaaaadad',
+      'aaaaabbbbbbaaaaa',
+      'aaabbaaaaaabbaaa',
+      'aabaaaaccaaaabaa',
+      'aabaacaccacaabaa',
+      'abaaaccaaccaaaba',
+      'abacccaaaacccaba',
+      'abaacaaccaacaaba',
+      'abaacaaccaacaaba',
+      'abacccaaaacccaba',
+      'abaaaccaaccaaaba',
+      'aabaacaccacaabaa',
+      'aabaaaaccaaaabaa',
+      'aaabbaaaaaabbaaa',
+      'aaaaabbbbbbaaaaa',
+      'dadaaaaaaaaaadad',
+    ],
+    // 氷：a=氷 b=光の反射 c=ひび d=少し暗い所
+    ice: [
+      'aaaaaaaaaaaaaaaa',
+      'abbaaaaaaaaaaada',
+      'abaaaaaaaaaaaaaa',
+      'aaaaaacaaaaaaaaa',
+      'aaaaaacaaaabbaaa',
+      'aaaaacaaaaabaaaa',
+      'aadaacaaaaaaaaaa',
+      'aaaaaccaaaaaaaaa',
+      'aaaaaaacaaaaaaaa',
+      'aaaaaaacccaaaada',
+      'abbaaaaaaacaaaaa',
+      'abaaaaaaaaacaaaa',
+      'aaaaaaaaaaaacaaa',
+      'aaaadaaaaaaaaaaa',
+      'aaaaaaaaaaabbaaa',
+      'aaaaaaaaaaaaaaaa',
+    ],
+    // 回復の泉：a=周りの地面 b=水 c=きらめき d=石の縁
+    spring: [
+      'aaaaaaaaaaaaaaaa',
+      'aaaaaaaaaaaaaaaa',
+      'aaaaddddddddaaaa',
+      'aaddbbbbbbbbddaa',
+      'adbbbbcbbbbbbbda',
+      'adbbbcccbbbbbbda',
+      'dbbbbbcbbbbcbbbd',
+      'dbbbbbbbbbcccbbd',
+      'dbbbbbbbbbbcbbbd',
+      'dbbcbbbbbbbbbbbd',
+      'adbbbbbbbcbbbbda',
+      'adbbbbbbbbbbbbda',
+      'aaddbbbbbbbbddaa',
+      'aaaaddddddddaaaa',
+      'aaaaaaaaaaaaaaaa',
+      'aaaaaaaaaaaaaaaa',
+    ],
     // 地雷の爆発跡（地面の上に重ねる。透明部分は '.'）
     crater: [
       '................',
@@ -291,30 +387,57 @@
     rock:{ a:'#4f7a3a', d:'#2e2a26', p:'#c8bcaa', q:'#9a8e7e', r:'#5e544a' },
     river:{ a:'#3f87a6', b:'#7cc4de', c:'#e6faff' },
     swamp:{ a:'#4f7a3a', b:'#52603a', c:'#a9c27a', d:'#2b3320' },
+    lava:{ a:'#d8461b', b:'#ff8a2a', c:'#ffd86a', d:'#5a1408' },
+    warp:{ a:'#6f6a62', b:'#b27cff', c:'#f0d8ff', d:'#55504a' },
+    ice:{ a:'#9fd4ee', b:'#eaf8ff', c:'#5a9cc4', d:'#86c2e0' },
+    spring:{ a:'#4f7a3a', b:'#4fc3e8', c:'#ffffff', d:'#7a7466' },
   };
+  const withGimmicks = (o) => ({ lava:GREEN.lava, warp:GREEN.warp, ice:GREEN.ice, spring:GREEN.spring, ...o });
   const PALETTES = {
     default: GREEN,
-    canyon: { // 赤茶色の砂岩とターコイズの川
+    canyon: withGimmicks({ // 赤茶色の砂岩とターコイズの川
       grass:{ a:'#c4824a', b:'#d9985e', c:'#f0c08a', d:'#8f5428' },
       forest:{ a:'#b8783f', d:'#7a4a1e', t:'#4f4c1e', u:'#7a7a38', v:'#a8a85a', x:'#5a3616' },
       rock:{ a:'#c4824a', d:'#5a2a10', p:'#f0c08a', q:'#b06a38', r:'#7a3e18' },
       river:{ a:'#2bb8b0', b:'#7ff0e6', c:'#ffffff' },
       swamp:GREEN.swamp,
-    },
-    fortress: { // 黒い玄武岩と溶岩
+    }),
+    fortress: withGimmicks({ // 黒い玄武岩と溶岩
       grass:{ a:'#47444b', b:'#57545c', c:'#77727c', d:'#2a282e' },
       forest:{ a:'#3a3a40', d:'#222226', t:'#142420', u:'#2c403b', v:'#4f6e64', x:'#3a2a20' },
       rock:{ a:'#47444b', d:'#120a08', p:'#ffd060', q:'#3a2a26', r:'#ff6a1f' },
       river:GREEN.river,
       swamp:GREEN.swamp,
-    },
-    marsh: { // 霧のかかったティールと紫の沼
+      lava:{ a:'#e0501c', b:'#ff9a30', c:'#ffe27a', d:'#1a0c0a' },
+    }),
+    marsh: withGimmicks({ // 霧のかかったティールと紫の沼
       grass:{ a:'#2f6f68', b:'#3f8a80', c:'#6fc0b0', d:'#19443f' },
       forest:{ a:'#2a5f58', d:'#163a35', t:'#0f2723', u:'#1f453f', v:'#3f7a6e', x:'#3a2a3a' },
       rock:GREEN.rock,
       river:GREEN.river,
       swamp:{ a:'#2f6f68', b:'#4f3d68', c:'#c8aaff', d:'#2b1f3c' },
-    },
+    }),
+    ruins: withGimmicks({ // 古い石畳と紫に光る魔法陣
+      grass:{ a:'#7d776c', b:'#948d80', c:'#aaa294', d:'#5a554d' },
+      forest:{ a:'#6e6a5e', d:'#4a463e', t:'#2e3a2a', u:'#4a5a40', v:'#6e8058', x:'#4a3a2a' },
+      rock:{ a:'#7d776c', d:'#2a2530', p:'#c8c0d8', q:'#8e86a0', r:'#5a5268' },
+      river:GREEN.river, swamp:GREEN.swamp,
+      warp:{ a:'#6a6458', b:'#c084ff', c:'#ffe6ff', d:'#4a453e' },
+    }),
+    ice: withGimmicks({ // 雪原と凍った湖
+      grass:{ a:'#dfe9f2', b:'#eef4f9', c:'#ffffff', d:'#b9c9d8' },
+      forest:{ a:'#dfe9f2', d:'#b9c9d8', t:'#1f4a4a', u:'#2f6a62', v:'#f4fbff', x:'#5a4434' },
+      rock:{ a:'#dfe9f2', d:'#5a6a7a', p:'#ffffff', q:'#a8b8c8', r:'#788898' },
+      river:GREEN.river, swamp:GREEN.swamp,
+      ice:{ a:'#8fcbe8', b:'#f0fbff', c:'#4a8cb8', d:'#7ab8da' },
+    }),
+    temple: withGimmicks({ // 白い大理石と金、澄んだ泉
+      grass:{ a:'#d9cfa8', b:'#e6ddbc', c:'#f6efd6', d:'#b3a67a' },
+      forest:{ a:'#cfc49a', d:'#a69a6c', t:'#2f5a2a', u:'#4a8040', v:'#7ab060', x:'#6a5030' },
+      rock:{ a:'#d9cfa8', d:'#6e6852', p:'#ffffff', q:'#e2dccb', r:'#b0a890' },
+      river:GREEN.river, swamp:GREEN.swamp,
+      spring:{ a:'#d9cfa8', b:'#46bfe8', c:'#ffffff', d:'#a8935a' },
+    }),
   };
   const CRATER_PAL = { d:'rgba(20,10,4,.45)', k:'rgba(20,10,4,.75)', e:'rgba(5,2,0,.9)' };
 
@@ -355,9 +478,11 @@
   // ---- 盤面の地形タイル・ハート・盾・台座を CSS として追加 ----
   let css = '';
   for(const [field, pal] of Object.entries(PALETTES)){
-    const scope = field === 'default' ? '#board' : '#board-frame.field-' + field + ' #board';
+    // 盤面と、ステージ選択画面の小さな地図の両方に当てる
+    const scope = field === 'default' ? ['#board', '.stage-map']
+      : ['#board-frame.field-' + field + ' #board', '.stage-card.field-' + field + ' .stage-map'];
     for(const key of Object.keys(GREEN)){
-      css += scope + ' .terrain-' + key + '{background:' + dataURI(toSVG(TILES[key], pal[key])) + ' 0 0/100% 100%;}\n';
+      css += scope.map(sc => sc + ' .terrain-' + key).join(',') + '{background:' + dataURI(toSVG(TILES[key], pal[key])) + ' 0 0/100% 100%;}\n';
     }
   }
   // 川の流れ：波の明るいドットだけを重ね、カクカクと横に流す
@@ -374,6 +499,10 @@
   // シールドの目印（9x10）
   const SHIELD = ['kkkkkkkkk', 'kwwwk111k', 'kw11k111k', 'k111k111k', 'kkkkkkkkk', 'k111k111k', 'k111k111k', '.k11k11k.', '..k1k1k..', '...kkk...'];
   css += '#board .shield-badge{background:' + dataURI(toSVG(SHIELD, { k:'#0d2a4a', w:'#ffffff', '1':'#4aa8ff' })) + ' center/contain no-repeat;}\n';
+
+  // 沼にはまった駒の目印（泥のしずく 8x8）
+  const STUCK = ['...kk...', '..k11k..', '.k1221k.', 'k122221k', 'k122221k', 'k122221k', '.k1221k.', '..kkkk..'];
+  css += '#board .stuck-badge{background:' + dataURI(toSVG(STUCK, { k:'#1c1408', '1':'#a8823a', '2':'#6a4a1c' })) + ' center/contain no-repeat;}\n';
 
   // 台座：陣営色のドットの楕円（13x4）
   const BASE = ['...kkkkkkk...', '.kk1111111kk.', 'k22222222222k', '.kkkkkkkkkkk.'];

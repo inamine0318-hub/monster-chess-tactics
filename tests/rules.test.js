@@ -36,26 +36,28 @@ test('初期配置：8x8・各陣営16駒、王は1つずつ、新駒の弓兵�
   assert.equal(g.turn, 'player');
 });
 
-test('フィールド：3種類、どれも 8x8 で上下対称。陣地の行（0〜1・6〜7）に川はない', () => {
-  assert.equal(R.FIELD_KEYS.length, 3);
+test('ステージ：6種類、どれも 8x8 で上下対称か点対称（両陣営が公平）。陣地の行（0〜1・6〜7）は草地か森だけ', () => {
+  assert.equal(R.FIELD_KEYS.length, 6);
   for(const k of R.FIELD_KEYS){
     const m = R.FIELDS[k].map;
     assert.equal(m.length, 8);
     assert.ok(m.every(row => row.length === 8 && row.every(t => t in R.TERRAIN_LABEL)), k);
-    assert.deepEqual(m, [...m].reverse(), k);
-    for(const r of [0,1,6,7]) assert.ok(!m[r].includes('river'), k);
+    const mirror = JSON.stringify(m) === JSON.stringify([...m].reverse());
+    const point = m.every((row, r) => row.every((t, c) => t === m[7-r][7-c]));
+    assert.ok(mirror || point, k);
+    for(const r of [0,1,6,7]) assert.ok(m[r].every(t => t === 'grass' || t === 'forest'), k);
   }
 });
 
 test('フィールド：対局ごとにランダムに選ばれ、対局の地形になる', () => {
   const seen = new Set();
-  for(let i=0; i<60; i++){
+  for(let i=0; i<200; i++){
     const g = R.createGame();
     assert.ok(R.FIELD_KEYS.includes(g.field));
     assert.equal(g.terrain, R.FIELDS[g.field].map);
     seen.add(g.field);
   }
-  assert.equal(seen.size, 3);
+  assert.equal(seen.size, 6);
   assert.equal(R.createGame(null, 'marsh').field, 'marsh');
 });
 
@@ -452,4 +454,128 @@ test('ワイバーン：攻撃は通常どおり（反撃あり）', () => {
   assert.equal(ev.dmgToDefender, 2);
   assert.equal(ev.dmgToAttacker, 2);
   assert.equal(g.pieces[0].hp, 1);
+});
+
+test('ステージ：6つとも地形の並びが違い、それぞれ別の仕掛けがある', () => {
+  const maps = R.FIELD_KEYS.map(k => JSON.stringify(R.FIELDS[k].map));
+  assert.equal(new Set(maps).size, 6);
+  const count = (k, t) => R.FIELDS[k].map.flat().filter(x => x === t).length;
+  const special = { canyon:'river', fortress:'lava', ruins:'warp', ice:'ice', marsh:'swamp', temple:'spring' };
+  for(const [k, t] of Object.entries(special)){
+    assert.ok(count(k, t) >= 4, k);
+    for(const [k2, t2] of Object.entries(special)) if(k2 !== k) assert.equal(count(k, t2), 0, k + 'に' + t2);
+  }
+  // ワープ魔法陣の組は、どれも魔法陣のマス同士
+  for(const [a, b] of R.FIELDS.ruins.warps){
+    assert.equal(R.FIELDS.ruins.map[a[0]][a[1]], 'warp');
+    assert.equal(R.FIELDS.ruins.map[b[0]][b[1]], 'warp');
+  }
+});
+
+test('隠し仕掛けは川・溶岩・魔法陣・氷・泉のマスには置かれない', () => {
+  for(const k of R.FIELD_KEYS) for(let i=0; i<20; i++){
+    const g = R.createGame(null, k);
+    for(const m of [...g.mines, ...g.heals, ...g.shields]) assert.ok(!R.NO_HIDDEN_ON.includes(g.terrain[m.row][m.col]), k);
+  }
+});
+
+// ---- ステージの仕掛け ----
+function stage(key, pieces, turn){ const g = gameWith(pieces, turn); g.terrain = R.FIELDS[key].map; g.warps = R.FIELDS[key].warps || []; return g; }
+
+test('溶岩：止まると1ダメージ（森の軽減なし）、通過は平気、シールドで防げる', () => {
+  // 火山の要塞：溶岩(3,0)。戦士(6,0)→(3,0)
+  const g = stage('fortress', [['ROOK','player',6,0], ['KING','player',7,7], ['KING','cpu',0,7]]);
+  const ev = R.applyMove(g, 0, 3, 0);
+  assert.equal(ev.lava.damage, 1);
+  assert.equal(g.pieces[0].hp, 2);
+  const g2 = stage('fortress', [['ROOK','player',6,0], ['KING','player',7,7], ['KING','cpu',0,7]]);
+  R.applyMove(g2, 0, 2, 0); // (3,0)(4,0)の溶岩を通過して(2,0)へ
+  assert.equal(g2.pieces[0].hp, 3);
+  const g3 = stage('fortress', [['ROOK','player',6,0], ['KING','player',7,7], ['KING','cpu',0,7]]);
+  g3.pieces[0].shield = true;
+  const ev3 = R.applyMove(g3, 0, 3, 0);
+  assert.equal(ev3.lava.blocked, true);
+  assert.equal(g3.pieces[0].hp, 3);
+  assert.equal(g3.pieces[0].shield, false);
+});
+
+test('溶岩：HP1の駒は倒れる。王なら負け', () => {
+  const g = stage('fortress', [['KING','player',4,1,1], ['KING','cpu',0,7]]);
+  R.applyMove(g, 0, 3, 0);
+  assert.equal(g.winner, 'cpu');
+});
+
+test('ワープ：魔法陣に止まると対の魔法陣へ移動。移動先に駒がいれば移動しない', () => {
+  const g = stage('ruins', [['ROOK','player',6,1], ['KING','player',7,7], ['KING','cpu',0,7]]);
+  const ev = R.applyMove(g, 0, 5, 1);
+  assert.deepEqual(ev.warp.to, { row:2, col:6 });
+  assert.deepEqual([g.pieces[0].row, g.pieces[0].col], [2, 6]);
+  assert.deepEqual(ev.end, { row:2, col:6 });
+  const g2 = stage('ruins', [['ROOK','player',6,1], ['PAWN','cpu',2,6], ['KING','player',7,7], ['KING','cpu',0,7]]);
+  assert.equal(R.applyMove(g2, 0, 5, 1).warp, null);
+  assert.deepEqual([g2.pieces[0].row, g2.pieces[0].col], [5, 1]);
+});
+
+test('氷：止まると同じ向きにもう1マス滑る。先がふさがっていれば滑らない', () => {
+  const g = stage('ice', [['ROOK','player',6,3], ['KING','player',7,7], ['KING','cpu',0,7]]);
+  const ev = R.applyMove(g, 0, 4, 3); // (4,3)氷 → (3,3)へ滑る
+  assert.deepEqual(ev.slide.to, { row:3, col:3 });
+  assert.deepEqual([g.pieces[0].row, g.pieces[0].col], [3, 3]);
+  const g2 = stage('ice', [['ROOK','player',6,3], ['PAWN','player',3,3], ['KING','player',7,7], ['KING','cpu',0,7]]);
+  assert.equal(R.applyMove(g2, 0, 4, 3).slide, null);
+  assert.deepEqual([g2.pieces[0].row, g2.pieces[0].col], [4, 3]);
+});
+
+test('沼：止まると次の自分の手番に動けず、その次の手番から動ける。はまっていても反撃はする', () => {
+  // 湿地の森：沼(5,1)
+  const g = stage('marsh', [['ROOK','player',6,1], ['KING','player',7,7], ['KING','cpu',0,7]]);
+  const ev = R.applyMove(g, 0, 5, 1);
+  assert.ok(ev.stuck);
+  R.applyMove(g, 2, 0, 6);                                    // CPU の手番
+  assert.deepEqual(R.getLegalMoves(g.pieces[0], g.pieces, g.terrain), []); // 次の自分の手番は動けない
+  R.applyMove(g, 1, 7, 6);                                    // ほかの駒（王）を動かす
+  R.applyMove(g, 2, 0, 7);                                    // CPU
+  assert.ok(R.getLegalMoves(g.pieces[0], g.pieces, g.terrain).length > 0); // その次からは動ける
+  const g2 = stage('marsh', [['ROOK','player',5,1], ['QUEEN','cpu',4,1], ['KING','player',7,7], ['KING','cpu',0,7]], 'cpu');
+  g2.pieces[0].stuck = 1;
+  assert.equal(R.applyMove(g2, 1, 5, 1).dmgToAttacker, 1); // 反撃する（沼の上なので2-1=1）
+});
+
+test('回復の泉：手番の終わりに泉の上の自分の駒が HP+1（最大HPまで）', () => {
+  // 聖なる神殿：泉(4,1)
+  const g = stage('temple', [['ROOK','player',5,1,1], ['KING','player',7,7], ['KING','cpu',0,7]]);
+  const ev = R.applyMove(g, 0, 4, 1);
+  assert.deepEqual(ev.springs, [{ id:0, row:4, col:1, amount:1 }]);
+  assert.equal(g.pieces[0].hp, 2);
+  R.applyMove(g, 2, 0, 6);          // CPU の手番の終わりには、プレイヤーの駒は回復しない
+  assert.equal(g.pieces[0].hp, 2);
+  R.applyMove(g, 1, 7, 6);          // 次の自分の手番の終わりにまた回復
+  assert.equal(g.pieces[0].hp, 3);
+  R.applyMove(g, 2, 0, 7);
+  R.applyMove(g, 1, 7, 7);
+  assert.equal(g.pieces[0].hp, 3);  // 最大HPを超えない
+});
+
+test('格闘家：縦横に1〜2マス。駒は飛び越えられず、岩場で止まる', () => {
+  const g = gameWith([['FIGHTER','player',4,4], ['PAWN','player',3,4], ['PAWN','cpu',4,5], ['KING','player',7,7], ['KING','cpu',0,0]]);
+  const ms = R.getLegalMoves(g.pieces[0], g.pieces, g.terrain).map(m => m.row+','+m.col+(m.attack?'!':'')).sort();
+  assert.deepEqual(ms, ['4,3', '4,5!', '5,4', '6,4'].sort()); // (4,3)は岩場なのでそこで止まる
+});
+
+test('初期配置：複数体いるのはスライムだけ', () => {
+  const g = R.createGame(null, 'canyon');
+  const count = {};
+  for(const p of g.pieces.filter(p => p.owner === 'player')) count[p.type] = (count[p.type] || 0) + 1;
+  for(const [t, n] of Object.entries(count)) assert.equal(n, t === 'PAWN' ? 8 : 1, t);
+});
+
+test('地雷で動いた駒が倒れても、手番は正しく相手に移り、ほかの駒の手番終わりの処理も動く', () => {
+  const g = stage('temple', [['PAWN','player',5,1], ['ROOK','player',4,1,1], ['KING','player',7,7], ['KING','cpu',0,7]]);
+  g.mines = [{ row:6, col:1 }];
+  const ev = R.applyMove(g, 0, 6, 1);
+  assert.equal(ev.mine.killed, true);
+  assert.equal(ev.end, null);
+  assert.equal(g.turn, 'cpu');
+  assert.equal(g.gameOver, false);
+  assert.equal(g.pieces.find(p => p.id === 1).hp, 2); // 泉の上の戦士は手番の終わりに回復している
 });

@@ -126,6 +126,17 @@ const ICONS = {
     + '<path d="M4 15.8 L11 15.8" fill="none" stroke="'+STEEL_D+'" stroke-width="0.7"/><path d="M2.8 15.8 L4.4 14.8 L4.4 16.8 Z" fill="'+STEEL_L+'"/>'
     + '<circle cx="8.6" cy="16" r="1.3" fill="#f2d3b3"/>'
     + '</svg>',
+  // 格闘家（ドット絵の読み込みがないとき用の簡易アイコン）
+  FIGHTER: SVG_OPEN
+    + '<ellipse cx="12" cy="31.6" rx="7" ry="2.2" fill="'+SHADOW+'" stroke="none"/>'
+    + '<path d="M8 30.6 L9 22 L15 22 L16 30.6 L13.4 30.6 L12 25 L10.6 30.6 Z" fill="#f4f0e6"/>'
+    + '<path d="M7.6 22.4 C7.4 17 9 14.6 12 14.6 C15 14.6 16.6 17 16.4 22.4 Z" fill="#f4f0e6"/>'
+    + '<path d="M8 21.6 L16 21.6 L16 23 L8 23 Z" fill="'+T2+'"/>'
+    + '<circle cx="5.4" cy="18" r="2.2" fill="#f2d3b3"/><circle cx="18.6" cy="18" r="2.2" fill="#f2d3b3"/>'
+    + '<path d="M7.6 17 L5.6 17.6 M16.4 17 L18.4 17.6" stroke="#f2d3b3" stroke-width="1.4"/>'
+    + '<circle cx="12" cy="10.6" r="3.6" fill="#f2d3b3"/>'
+    + '<path d="M8.4 9 L15.6 9 L15.6 10.2 L8.4 10.2 Z M15.6 9.4 L18.6 8.2 L18 10 Z" fill="'+T2+'"/>'
+    + '</svg>',
   // ワイバーン：大きく広げた翼・長い首と角・尻尾
   WYVERN: SVG_OPEN
     + '<ellipse cx="12" cy="31.6" rx="8" ry="2.4" fill="'+SHADOW+'" stroke="none"/>'
@@ -149,5 +160,9 @@ const TERRAIN_ICONS = {
   grass:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M6 20 Q6 14 8 10"/><path d="M12 20 Q12 12 12 7"/><path d="M18 20 Q18 14 16 10"/></svg>',
   rock:   '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 20 L7 10 L11 15 L14 8 L18 14 L20 20 Z"/></svg>',
   swamp:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><ellipse cx="12" cy="15" rx="8" ry="3"/><circle cx="9" cy="9" r="1.4"/><circle cx="14.5" cy="7" r="1"/><path d="M6 15 L6 12 M18 15 L18 11"/></svg>',
+  lava:   '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 18 Q8 12 12 16 T20 14 L20 20 L4 20 Z"/></svg>',
+  warp:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>',
+  ice:    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 4 L12 20 M5 8 L19 16 M19 8 L5 16"/></svg>',
+  spring: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><ellipse cx="12" cy="16" rx="8" ry="3"/><path d="M12 13 L12 6 M9 8 L12 5 L15 8"/></svg>',
   river:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 9 Q7 6 11 9 T19 9"/><path d="M3 15 Q7 12 11 15 T19 15"/></svg>',
 };

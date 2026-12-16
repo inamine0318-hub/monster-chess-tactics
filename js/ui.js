@@ -18,6 +18,7 @@
     focus:{ row:N-1, col:3 }, // キーボード操作中のマス
     notice:'',
     fxSerial:0,         // 演出の通し番号（同じ見た目の演出でも再生し直すため）
+    stage:'random',     // ステージ選択画面で選んだステージ（'random' ならランダム）
   };
   try { const lv = localStorage.getItem(LEVEL_KEY); if(window.AI.LEVELS[lv]) ui.level = lv; } catch (e) {}
 
@@ -89,8 +90,9 @@
       + ' type-' + p.type.toLowerCase();
     let style = '--bob-delay:' + (-(p.id * 0.37) % 2.4).toFixed(2) + 's';
     if(figureAnim === 'lunge') style += ';--lx:' + (fx.attack.dCol * 7) + ';--ly:' + (fx.attack.dRow * 7);
-    const title = sideName(p.owner) + '：' + def.label + '（HP'+p.hp+' / ATK'+def.atk+'）' + (p.shield ? '・シールドあり' : '');
-    const shieldBadge = p.shield ? SHIELD_BADGE : '';
+    const title = sideName(p.owner) + '：' + def.label + '（HP'+p.hp+' / ATK'+def.atk+'）' + (p.shield ? '・シールドあり' : '')
+      + (p.stuck > 0 ? '・沼にはまって次の手番は動けない' : '');
+    const shieldBadge = (p.shield ? SHIELD_BADGE : '') + (p.stuck > 0 ? '<div class="stuck-badge" aria-hidden="true"></div>' : '');
     // 【ビジュアル改修・第1段階】ミニチュア駒が用意された駒種（今は戦士のみ）は js/miniatures.js で描く。表示のみ
     if(window.Miniatures && window.Miniatures.has(p.type)){
       const plate = window.Miniatures.plateState(p.hp, def.hp);
@@ -148,7 +150,7 @@
         const p = R.pieceAt(game.pieces, r, c);
         if(p){
           const def = R.PIECE_TYPES[p.type];
-          aria += '、' + sideName(p.owner) + 'の' + def.label + ' HP' + p.hp + '/' + def.hp + (p.shield ? '、シールドあり' : '');
+          aria += '、' + sideName(p.owner) + 'の' + def.label + ' HP' + p.hp + '/' + def.hp + (p.shield ? '、シールドあり' : '') + (p.stuck > 0 ? '、沼にはまって動けない' : '');
         }
 
         const legalHere = legal.find(m => m.row===r && m.col===c);
@@ -245,7 +247,9 @@
     const sel = game.pieces.find(p => p.id === ui.selectedId);
     if(sel){
       const def = R.PIECE_TYPES[sel.type];
-      banner.textContent = '選択中：'+def.label+'（HP'+sel.hp+'/'+def.hp+'・ATK'+def.atk+'・'+def.moveText+'）';
+      banner.textContent = sel.stuck > 0
+        ? '選択中：'+def.label+'は沼にはまっていて、この手番は動けません'
+        : '選択中：'+def.label+'（HP'+sel.hp+'/'+def.hp+'・ATK'+def.atk+'・'+def.moveText+'）';
       return;
     }
     banner.textContent = 'プレイヤー陣営の手番：動かす駒を選んでください';
@@ -332,17 +336,40 @@
       fx.healAt = { row:ev.heal.row, col:ev.heal.col };
       fx.hits.push({ row:ev.heal.row, col:ev.heal.col, text:'回復 +' + ev.heal.amount, kind:'heal' });
     }
-    if(ev.promoted) fx.hits.push({ row:ev.to.row, col:ev.to.col, text:'進化！', kind:'promo' });
+    // ステージの仕掛け
+    if(ev.slide) fx.hits.push({ row:ev.slide.to.row, col:ev.slide.to.col, text:'すべった！', kind:'block' });
+    if(ev.warp){
+      fx.healAt = { row:ev.warp.to.row, col:ev.warp.to.col };
+      fx.hits.push({ row:ev.warp.to.row, col:ev.warp.to.col, text:'ワープ！', kind:'promo' });
+    }
+    if(ev.lava){
+      const l = ev.lava;
+      if(l.killed){
+        fx.defeatedAt = { row:l.row, col:l.col };
+        fx.hits.push({ row:l.row, col:l.col, text:'溶岩！撃破', kind:'ko' });
+      } else if(l.blocked){
+        fx.hits.push({ row:l.row, col:l.col, text:'🛡 防御！', kind:'block' });
+      } else {
+        fx.damagedIds.push(ev.attackerId);
+        fx.hits.push({ row:l.row, col:l.col, text:'溶岩 -' + l.damage, kind:'dmg' });
+      }
+    }
+    if(ev.stuck) fx.hits.push({ row:ev.stuck.row, col:ev.stuck.col, text:'はまった！', kind:'dmg' });
+    for(const sp of ev.springs || []) fx.hits.push({ row:sp.row, col:sp.col, text:'泉 +' + sp.amount, kind:'heal' });
+    if(ev.promoted){ const at = ev.end || ev.to; fx.hits.push({ row:at.row, col:at.col, text:'進化！', kind:'promo' }); }
     return fx;
   }
 
   function soundFor(ev){
     if(ev.mine) return 'mine';
+    if(ev.lava && !ev.lava.blocked) return 'mine';
+    if(ev.warp) return 'shield';
     if(ev.heal) return 'heal';
     if(ev.shieldGot) return 'shield';
     if(ev.defenderBlocked || ev.attackerBlocked) return 'block';
     if(ev.promoted) return 'promote';
     if(ev.defeated) return 'ko';
+    if(ev.springs && ev.springs.length && !ev.attack) return 'heal';
     if(ev.attack) return 'attack';
     return 'move';
   }
@@ -362,7 +389,7 @@
     const oldRect = capturePieceRect(pieceId);
     const ev = R.applyMove(game, pieceId, row, col);
     ui.selectedId = null;
-    ui.lastTrail = { from:ev.from, to:ev.to, owner:ev.owner };
+    ui.lastTrail = { from:ev.from, to:ev.end || ev.to, owner:ev.owner };
     ui.fx = fxFromEvent(ev);
     ui.fxSerial += 1;
     window.Sound.play(soundFor(ev));
@@ -377,6 +404,14 @@
     } else if(ev.shieldGot){
       ui.history = [];
       ui.notice = who + 'の駒がシールドを拾いました！' + (ev.shieldGot.already ? '（すでに持っていたので効果なし）' : '（次に受ける攻撃を1回防ぎます）') + '（拾う前には戻せません）';
+    } else if(ev.lava){
+      ui.notice = who + 'の駒が溶岩に止まりました！' + (ev.lava.blocked ? '（シールドで防いだ）' : '（' + ev.lava.damage + 'ダメージ）');
+    } else if(ev.warp){
+      ui.notice = who + 'の駒がワープ魔法陣で瞬間移動しました！';
+    } else if(ev.slide){
+      ui.notice = who + 'の駒が氷ですべりました！';
+    } else if(ev.stuck){
+      ui.notice = who + 'の駒が沼にはまりました！（次の手番は動けません）';
     }
     resolveAutoPass();
     renderBoard();
@@ -533,9 +568,9 @@
       +   '<li>防御側を倒したときだけ、攻撃側がそのマスへ進みます。</li>'
       +   '<li><b>弓兵</b>の射撃は離れたマスへの攻撃なので反撃を受けず、倒しても弓兵は動きません。</li>'
       + '</ul>'
-      + '<h3>フィールド <span class="tentative">（地形の並びは仮）</span></h3><ul>'
+      + '<h3>ステージ <span class="tentative">（地形の並び・仕掛けの数値は仮）</span></h3><ul>'
       +   R.FIELD_KEYS.map(k => '<li><b>'+R.FIELDS[k].label+'</b>：'+R.FIELDS[k].text+'</li>').join('')
-      +   '<li>対局ごとに、この中からランダムに選ばれます。</li>'
+      +   '<li>対局の前に「ステージを選ぶ」画面で選べます（ランダムも選べます）。</li>'
       + '</ul>'
       + '<h3>駒</h3><table>'+rows+'</table>'
       + '<h3>地形</h3><ul>'+terrain+'</ul>'
@@ -590,11 +625,28 @@
   }
 
   // ---- 対局の開始・画面遷移 ----
+  // ---- ステージ選択 ----
+  function renderStageSelect(){
+    const map = (terrain) => '<div class="stage-map" aria-hidden="true">'
+      + terrain.map(row => row.map(t => '<i class="terrain-' + t + '"></i>').join('')).join('') + '</div>';
+    const card = (key, label, text, terrain) =>
+      '<button type="button" class="stage-card field-' + key + '" data-stage="' + key + '">'
+      + (terrain ? map(terrain) : '<div class="stage-map random" aria-hidden="true">？</div>')
+      + '<b>' + label + '</b><span>' + text + '</span></button>';
+    $('stageList').innerHTML = R.FIELD_KEYS.map(k => card(k, R.FIELDS[k].label, R.FIELDS[k].text, R.FIELDS[k].map)).join('')
+      + card('random', 'ランダム', '6つのステージから、毎回ランダムに選ばれる', null);
+  }
+  function openStageSelect(){
+    showScreen('stage-select');
+    const cur = document.querySelector('.stage-card[data-stage="' + ui.stage + '"]') || document.querySelector('.stage-card');
+    if(cur) cur.focus();
+  }
+
   function startGame(){
     cancelCpu();
-    game = R.createGame();
+    game = R.createGame(null, ui.stage === 'random' ? undefined : ui.stage);
     ui.selectedId = null; ui.history = []; ui.lastTrail = null; ui.fx = null;
-    ui.notice = '今回のフィールド：' + R.FIELDS[game.field].label + '（' + R.FIELDS[game.field].text + '）';
+    ui.notice = 'ステージ：' + R.FIELDS[game.field].label + '（' + R.FIELDS[game.field].text + '）';
     ui.lastAnnouncedTurn = null; ui.focus = { row:N-1, col:4 };
     $('result-overlay').classList.remove('active');
     showTerrainInfo(null);
@@ -634,10 +686,18 @@
   spawnEmbers();
   renderLegend();
   renderRules();
+  renderStageSelect();
   renderDifficulty();
   renderBgmButtons();
   $('splash').addEventListener('click', leaveSplash);
-  $('btnBoard').addEventListener('click', startGame);
+  $('btnBoard').addEventListener('click', openStageSelect);
+  $('stageList').addEventListener('click', (e) => {
+    const card = e.target.closest && e.target.closest('.stage-card');
+    if(!card) return;
+    ui.stage = card.dataset.stage;
+    startGame();
+  });
+  $('btnStageBack').addEventListener('click', () => { showScreen('title'); $('btnBoard').focus(); });
   $('btnRestart').addEventListener('click', startGame);
   $('btnViewBoard').addEventListener('click', () => {
     $('result-overlay').classList.remove('active');

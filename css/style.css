@@ -849,3 +849,63 @@ button:focus-visible{ outline:2px solid #fff; outline-offset:2px; }
     radial-gradient(circle at 60% 70%, rgba(200,170,255,.22) 0 5%, transparent 6%);
 }
 .field-marsh .cell .mark{ color:#d8fff6; opacity:.22; }
+
+/* ==== ステージ選択画面 ==== */
+#stage-select{ justify-content:flex-start; overflow-y:auto; padding:3vh 12px 24px; }
+#stage-select{ box-sizing:border-box; }
+#stage-select .stage-panel{ width:100%; max-width:880px; text-align:center; }
+#stage-select h2{ margin:0 0 14px; color:var(--gold); font-size:20px; letter-spacing:.12em; }
+.stage-list{ display:grid; grid-template-columns:repeat(auto-fill, minmax(min(150px, 42vw), 1fr)); gap:10px; }
+.stage-card{
+  display:flex; flex-direction:column; align-items:center; gap:6px;
+  padding:10px 10px 12px; margin:0; cursor:pointer; text-align:center; color:#f4e6c4;
+  border:2px solid #5a4630; border-radius:6px;
+  background:linear-gradient(160deg,#3a2614,#22140a);
+  box-shadow:0 6px 16px rgba(0,0,0,.45);
+  transition:transform .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+.stage-card:hover, .stage-card:focus-visible{ transform:translateY(-3px); border-color:var(--gold); box-shadow:0 8px 20px rgba(0,0,0,.5), 0 0 14px rgba(244,201,93,.35); outline:none; }
+.stage-card b{ font-size:15px; color:var(--gold); }
+.stage-card span{ font-size:11px; line-height:1.5; color:#c9bfa8; }
+.stage-map{
+  display:grid; grid-template-columns:repeat(8, 1fr); width:100%; aspect-ratio:1;
+  border:2px solid #1a120a; box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);
+}
+.stage-map i{ display:block; position:relative; overflow:hidden; }
+.stage-map.random{ display:flex; align-items:center; justify-content:center; font-size:48px; font-weight:900; color:var(--gold); background:repeating-linear-gradient(45deg,#2a1c10 0 10px,#3a2614 10px 20px); }
+.stage-actions{ margin-top:16px; }
+/* ドット絵を読み込まないときの地図の色（ドット絵があれば js/pixelart.js が上書き） */
+.stage-map .terrain-grass{ background:#5a8a44; } .stage-map .terrain-forest{ background:#2f5a2c; }
+.stage-map .terrain-rock{ background:#8a7f72; } .stage-map .terrain-river{ background:#3f87a6; }
+.stage-map .terrain-swamp{ background:#52603a; } .stage-map .terrain-lava{ background:#d8461b; }
+.stage-map .terrain-warp{ background:#8a5ad0; } .stage-map .terrain-ice{ background:#9fd4ee; }
+.stage-map .terrain-spring{ background:#4fc3e8; }
+
+/* ==== 新しい地形（ドット絵がないときの色。ドット絵があれば js/pixelart.js が上書き） ==== */
+.terrain-lava{ background:radial-gradient(circle at 30% 30%, #ff9a30, #d8461b 55%, #5a1408); }
+.terrain-warp{ background:radial-gradient(circle, #f0d8ff 0 12%, #b27cff 14% 22%, #6f6a62 24% 58%, #b27cff 60% 66%, #6f6a62 68%); }
+.terrain-ice{ background:linear-gradient(135deg, #eaf8ff, #9fd4ee 40%, #7ab8da); }
+.terrain-spring{ background:radial-gradient(ellipse at 50% 55%, #9fe8ff 0 20%, #4fc3e8 40%, #7a7466 62%, #4f7a3a 66%); }
+
+/* ==== 新しいステージの盤の枠 ==== */
+#board-frame.field-ruins{
+  background:repeating-linear-gradient(115deg, rgba(0,0,0,.12) 0 2px, transparent 2px 7px), linear-gradient(160deg,#5a5468,#3a3446 60%,#24202e);
+  box-shadow:0 16px 40px rgba(0,0,0,.6), 0 0 30px rgba(178,124,255,.25), inset 0 0 0 2px rgba(200,160,255,.45);
+}
+#board-frame.field-ice{
+  background:repeating-linear-gradient(115deg, rgba(255,255,255,.08) 0 2px, transparent 2px 7px), linear-gradient(160deg,#8ab4cc,#5a84a0 60%,#3a5a74);
+  box-shadow:0 16px 40px rgba(0,0,0,.6), 0 0 30px rgba(160,220,255,.3), inset 0 0 0 2px rgba(230,248,255,.6);
+}
+#board-frame.field-temple{
+  background:repeating-linear-gradient(115deg, rgba(0,0,0,.08) 0 2px, transparent 2px 7px), linear-gradient(160deg,#c8a850,#8a6a24 60%,#5a4414);
+  box-shadow:0 16px 40px rgba(0,0,0,.6), 0 0 30px rgba(255,230,140,.3), inset 0 0 0 2px rgba(255,240,180,.6);
+}
+
+/* ==== 沼にはまった駒の目印（左上の泥のしずく） ==== */
+.piece .stuck-badge{
+  position:absolute; left:-4%; top:6%; z-index:4; width:26%; max-width:22px; aspect-ratio:1;
+  pointer-events:none; background:#6a4a1c; border-radius:50% 50% 45% 45%;
+  filter:drop-shadow(0 1px 1px rgba(0,0,0,.6));
+}
+#board .piece .stuck-badge{ border-radius:0; }
+.piece:has(.stuck-badge) .figure{ filter:saturate(.6) brightness(.85); }
