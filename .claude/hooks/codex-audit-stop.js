@@ -202,6 +202,20 @@ function verdictOf(report) {
   return m ? m[1] : 'unknown';
 }
 
+// 「社長承認が必要」な指摘の件数（判定が OK でも見出しで気付けるようにするため）。
+// 再監査で前回の指摘を振り返った行（「前回」を含む行）は数えない。
+function approvalCount(report) {
+  return report.split(/\r?\n/)
+    .filter(l => /区分[^\n]{0,4}?社長承認が必要/.test(l) && !/前回/.test(l))
+    .length;
+}
+
+function verdictLabel(verdict, report) {
+  const base = verdict === 'unknown' ? '不明' : verdict;
+  const n = approvalCount(report);
+  return n > 0 ? `${base}（要承認 ${n} 件）` : base;
+}
+
 function emit(obj) {
   if (obj) process.stdout.write(JSON.stringify(obj));
   process.exit(0);
@@ -388,8 +402,9 @@ ${claudeReview(last, current)}`;
 
     const title = mode === 'reaudit' ? `再監査 ${st.reaudits}/${MAX_REAUDITS}` : '監査';
     const stamp = new Date().toLocaleString('ja-JP');
-    notify(`Codex部長：${title}完了`, `判定 ${verdict === 'unknown' ? '不明' : verdict}${tampered ? '（⚠ 監査中に作業ツリーが変化）' : ''}・結果は Claude Code の会話と codex-audit-log.md に表示`);
-    appendLog(p.root, `## ${stamp}　${title}　判定: ${verdict === 'unknown' ? '不明' : verdict}\n\n変更（${last.slice(0, 7)} → ${current.slice(0, 7)}）:\n\n\`\`\`\n${names}\n\`\`\`\n\n${report}\n`);
+    const label = verdictLabel(verdict, report);
+    notify(`Codex部長：${title}完了`, `判定 ${label}${tampered ? '（⚠ 監査中に作業ツリーが変化）' : ''}・結果は Claude Code の会話と codex-audit-log.md に表示`);
+    appendLog(p.root, `## ${stamp}　${title}　判定: ${label}\n\n変更（${last.slice(0, 7)} → ${current.slice(0, 7)}）:\n\n\`\`\`\n${names}\n\`\`\`\n\n${report}\n`);
     result = {
       decision: 'block',
       reason:
