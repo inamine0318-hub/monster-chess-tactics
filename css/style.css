@@ -1077,7 +1077,6 @@ button:focus-visible{ outline:2px solid #fff; outline-offset:2px; }
 .hud #hudCenter{ overflow:hidden; text-overflow:ellipsis; min-width:0; padding:0 6px; }
 #sp-row{ flex-wrap:nowrap; }
 #items-left{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-#btnBgm{ min-width:7.5em; }
 #skill-bar{ margin:10px auto 0; }
 #notice{ margin:8px auto 0; }
 /* スマホのアドレスバーが伸び縮みしても盤面の大きさが変わらないよう、小さい方の画面高（svh）を基準にする */
@@ -1102,3 +1101,15 @@ button:focus-visible{ outline:2px solid #fff; outline-offset:2px; }
   .hud{ flex-wrap:wrap; row-gap:4px; }
   .hud #hudCenter{ order:3; flex:1 0 100%; text-align:center; font-size:12px; }
 }
+
+/* ==== 盤面画面の「≡ メニュー」：効果音・BGM・新しい対局・タイトルへをまとめる ====
+   盤面の上に重ねて開くので、開け閉めしても盤面は動かない。結果・遊び方などの全画面表示よりは下。 */
+.menu-wrap{ position:relative; z-index:20; }
+#btnMenu[aria-expanded="true"]{ border-color:var(--gold); color:var(--gold); }
+#game-menu{
+  position:absolute; top:calc(100% + 6px); right:0; min-width:11em;
+  display:flex; flex-direction:column; gap:6px; padding:8px;
+  background:rgba(20,14,10,.97); border:1px solid #5a4630; border-radius:12px;
+  box-shadow:0 10px 24px rgba(0,0,0,.6);
+}
+#game-menu .ctl{ margin:0; width:100%; text-align:left; font-size:13px; padding:9px 14px; }

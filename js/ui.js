@@ -756,6 +756,7 @@
     overlay.classList.toggle('win-player', winner === 'player');
     overlay.classList.toggle('win-cpu', winner === 'cpu');
     overlay.classList.toggle('win-none', winner === null);
+    setMenuOpen(false); // メニューを開いたまま決着しても、結果画面のボタンが1回目から押せるように
     overlay.classList.add('active');
     (next ? $('btnNextChapter') : $('btnRestart')).focus();
   }
@@ -944,7 +945,15 @@
     try { localStorage.setItem(TUTORIAL_KEY, '1'); } catch (e) {}
   }
 
+  // 盤面画面の「≡ メニュー」（効果音・BGM・新しい対局・タイトルへ）。盤面の上に重ねて開く
+  function setMenuOpen(open){
+    $('game-menu').hidden = !open;
+    $('btnMenu').setAttribute('aria-expanded', String(open));
+  }
+  const menuOpen = () => !$('game-menu').hidden;
+
   function showScreen(id){
+    setMenuOpen(false);
     document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
     $(id).classList.add('active');
   }
@@ -1167,11 +1176,21 @@
     focusCell(ui.focus.row, ui.focus.col);
   });
   $('btnUndo').addEventListener('click', undo);
+  $('btnMenu').addEventListener('click', () => setMenuOpen(!menuOpen()));
+  // メニューの外を押したら閉じるだけにする（閉じるつもりの1タップで駒を選んだり動かしたりしないように）
+  document.addEventListener('click', (e) => {
+    if(!menuOpen() || e.target.closest('.menu-wrap')) return;
+    setMenuOpen(false);
+    e.stopPropagation();
+    e.preventDefault();
+  }, true);
   $('btnNewGame').addEventListener('click', () => {
+    setMenuOpen(false);
     if(gameInProgress() && !window.confirm('対局をやり直しますか？（今の対局は失われます）')) return;
     startGame();
   });
   $('btnToTitle').addEventListener('click', () => {
+    setMenuOpen(false);
     if(gameInProgress() && !window.confirm('タイトルに戻りますか？（今の対局は失われます）')) return;
     cancelCpu();
     $('result-overlay').classList.remove('active');
@@ -1205,6 +1224,7 @@
       return;
     }
     if(e.key === 'Escape'){
+      if(menuOpen()){ setMenuOpen(false); $('btnMenu').focus(); return; }
       if($('rules-overlay').classList.contains('active')){ closeRules(); return; }
       if($('tutorial-overlay').classList.contains('active')){ closeTutorial(); return; }
       if(game && ui.skillMode && $('board-screen').classList.contains('active')){

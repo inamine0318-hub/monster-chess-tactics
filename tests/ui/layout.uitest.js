@@ -151,3 +151,25 @@ test('どの画面幅でも、手番の案内・ターン表示・必殺ゲー�
     });
   }
 });
+
+test('≡ メニュー：開け閉めで盤面が動かず、外側のタップは閉じるだけ（駒を選ばない）', { skip, timeout: 120000 }, async () => {
+  await withPage(390, 844, async page => {
+    await startGame(page);
+    const top = () => page.evaluate(() => Math.round(document.getElementById('board').getBoundingClientRect().top));
+    const open = () => page.evaluate(() => !document.getElementById('game-menu').hidden);
+    const t0 = await top();
+    await page.click('#btnMenu');
+    assert.equal(await open(), true, 'メニューが開かない');
+    assert.equal(await top(), t0, 'メニューを開くと盤面が動いた');
+    await page.click('#btnSound');
+    assert.equal(await open(), true, '効果音を切り替えるとメニューが閉じた');
+    await page.click('#btnSound');
+    await (await page.$('#board .selectable')).click();
+    assert.equal(await open(), false, '外側を押してもメニューが閉じない');
+    assert.equal((await page.$$('#board .cell.legal-move')).length, 0, '閉じるためのタップで駒が選ばれた');
+    await page.click('#btnMenu');
+    await page.keyboard.press('Escape');
+    assert.equal(await open(), false, 'Esc でメニューが閉じない');
+    assert.equal(await top(), t0, '盤面が動いた');
+  });
+});
