@@ -122,14 +122,15 @@
       <div class="sp cpu" id="spCpu"></div>
       <div class="sp player" id="spPlayer"></div>
     </div>
-    <div id="skill-bar" aria-live="polite"></div>
     <div id="items-left" aria-live="off"></div>
-    <div id="notice" aria-live="polite"></div>
     <div id="board-frame">
       <span class="corner-gem tl"></span><span class="corner-gem tr"></span>
       <span class="corner-gem bl"></span><span class="corner-gem br"></span>
       <div id="board" role="group" aria-label="盤面（矢印キーで移動、Enterで決定）"></div>
     </div>
+    <!-- 出たり消えたりする欄は盤面の下に置く（上に置くと、そのたびに盤面が上下に動くため） -->
+    <div id="skill-bar" aria-live="polite"></div>
+    <div id="notice" aria-live="polite"></div>
     <div id="terrain-info" aria-live="polite"></div>
     <div class="legend" id="legend"></div>
     <div class="step-note">川マスは「スライム」のみ通行できます。森の上の駒は受けるダメージ-1（最低1）、岩場に入ったスライド駒はそこで止まります。戦闘は「攻撃側が先制→生存した防御側のみ反撃→防御側撃破時のみ攻撃側が移動」方式です。盤のどこかに見えない地雷（踏むと2ダメージ）・回復アイテム（HP+2）・シールド（攻撃を1回防ぐ）が隠れています。必殺ゲージが満タンになると、駒を選んで必殺技を使えます。詳しくは「遊び方」をご覧ください。</div>

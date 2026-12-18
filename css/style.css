@@ -634,7 +634,7 @@ html,body{
 .cell:focus-visible{ z-index:3; box-shadow:inset 0 0 0 3px #fff, inset 0 0 0 5px rgba(46,196,182,.9); }
 button:focus-visible{ outline:2px solid #fff; outline-offset:2px; }
 
-/* パスなどのお知らせ（バナーの下） */
+/* パスなどのお知らせ（盤面の下。上に置くと出入りのたびに盤面が動くため） */
 #notice{
   min-height:0; margin:0 0 14px; position:relative; z-index:2; font-size:12px; color:var(--gold); text-align:center;
   max-width:min(94vw,600px); padding:4px 14px; border-radius:999px; line-height:1.5; flex:none;
@@ -1060,3 +1060,45 @@ button:focus-visible{ outline:2px solid #fff; outline-offset:2px; }
   background:linear-gradient(180deg,#2a1f16,#17110c); color:var(--gold);
 }
 .army-actions #btnArmyOk:hover:not(:disabled){ transform:translateY(-2px); box-shadow:0 0 16px rgba(244,201,93,.4); }
+
+/* ==== プレイ中に盤面が上下に動かないように（表示のみ・ゲーム処理には影響しない） ====
+   盤面より上の欄は高さを固定し、出たり消えたりする欄（必殺技・お知らせ）は盤面の下に置く。 */
+#turn-banner{
+  box-sizing:border-box; height:56px; flex:none; overflow:hidden;
+  display:flex; align-items:center; justify-content:center; line-height:1.45;
+}
+@media (max-width:600px){
+  #turn-banner{ font-size:11.5px; letter-spacing:.02em; padding:5px 12px; }
+}
+@media (max-width:380px){
+  #turn-banner{ height:64px; } /* 小さい画面では長い駒の説明が3行になるので、3行分で固定 */
+}
+.hud .tag, .hud #hudCenter{ white-space:nowrap; }
+.hud #hudCenter{ overflow:hidden; text-overflow:ellipsis; min-width:0; padding:0 6px; }
+#sp-row{ flex-wrap:nowrap; }
+#items-left{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#btnBgm{ min-width:7.5em; }
+#skill-bar{ margin:10px auto 0; }
+#notice{ margin:8px auto 0; }
+/* スマホのアドレスバーが伸び縮みしても盤面の大きさが変わらないよう、小さい方の画面高（svh）を基準にする */
+@supports (height:1svh){
+  #board{ width:min(88vw,540px,62svh); height:min(88vw,540px,62svh); }
+}
+/* 必殺ゲージ：「満タン！」は枠の右上に重ねて出し、ゲージ欄の大きさを変えない（折り返しで盤面が動くのを防ぐ） */
+#sp-row .sp{ position:relative; white-space:nowrap; }
+#sp-row .sp .full{
+  position:absolute; top:-9px; right:4px; font-size:9.5px; line-height:1.4; padding:0 5px; border-radius:6px;
+  background:#2a1d0c; border:1px solid var(--gold); pointer-events:none;
+}
+@media (max-width:400px){
+  #sp-row{ gap:6px; width:min(94vw,600px); }
+  #sp-row .sp{ font-size:10px; padding:3px 8px; gap:4px; max-width:calc(50% - 3px); min-width:0; }
+  #sp-row .sp .lbl{ overflow:hidden; text-overflow:ellipsis; min-width:0; }
+  #sp-row .sp .pips{ flex:none; }
+  #sp-row .sp .pips i{ width:9px; }
+}
+/* 狭い画面：ターン表示は陣営タグの下に専用の1行で出す（省略されて読めなくならないように。行数は常に一定） */
+@media (max-width:700px){
+  .hud{ flex-wrap:wrap; row-gap:4px; }
+  .hud #hudCenter{ order:3; flex:1 0 100%; text-align:center; font-size:12px; }
+}
