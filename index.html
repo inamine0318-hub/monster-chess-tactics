@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>モンスターチェス タクティクス（仮）</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23150f0a'/%3E%3Cpath d='M5 24 L5 11 L11 17 L16 6 L21 17 L27 11 L27 24 Z' fill='%23f4c95d'/%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="assets/icons/icon-180.png">
+<meta name="theme-color" content="#150f0a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="モンスターチェス">
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/pixel.css">
 </head>
@@ -170,5 +177,11 @@
 <script src="js/sound.js"></script>
 <script src="js/bgm.js"></script>
 <script src="js/ui.js"></script>
+<script>
+  // アプリ化（PWA）：オフラインでも遊べるようにする。file:// で開いたときは何もしない。
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  }
+</script>
 </body>
 </html>

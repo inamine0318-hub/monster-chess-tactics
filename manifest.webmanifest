@@ -1,0 +1,16 @@
+{
+  "name": "モンスターチェス タクティクス",
+  "short_name": "モンスターチェス",
+  "description": "6x6 の盤で遊ぶタクティクス・チェス風ゲーム",
+  "lang": "ja",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#150f0a",
+  "theme_color": "#150f0a",
+  "icons": [
+    { "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
