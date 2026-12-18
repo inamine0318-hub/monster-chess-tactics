@@ -955,3 +955,108 @@ button:focus-visible{ outline:2px solid #fff; outline-offset:2px; }
 #tutorial-overlay button:disabled{ opacity:.4; }
 #terrain-info{ flex:none; }
 #turn-banner.pvp::after{ content:none; }
+
+/* ==== 必殺ゲージ・必殺技 ==== */
+#sp-row{ display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin:6px auto 0; flex:none; max-width:min(94vw,600px); }
+#sp-row .sp{ display:flex; align-items:center; gap:6px; font-size:11px; color:#c9bfa8; padding:3px 10px; border-radius:999px; background:rgba(20,14,10,.7); border:1px solid #5a4630; }
+#sp-row .sp .pips{ display:flex; gap:3px; }
+#sp-row .sp .pips i{ width:12px; height:8px; border-radius:2px; background:#3a2c1e; box-shadow:inset 0 0 0 1px rgba(255,255,255,.08); }
+#sp-row .sp.cpu .pips i.on{ background:#ff6b5a; }
+#sp-row .sp.player .pips i.on{ background:var(--teal); }
+#sp-row .sp .full{ color:var(--gold); font-weight:700; }
+#sp-row .sp.full{ border-color:var(--gold); box-shadow:0 0 10px rgba(244,201,93,.45); animation:spGlow 1.2s ease-in-out infinite; }
+@keyframes spGlow{ 50%{ box-shadow:0 0 18px rgba(244,201,93,.75); } }
+#skill-bar{ display:flex; gap:8px; align-items:center; justify-content:center; flex-wrap:wrap; margin:6px auto 0; flex:none; max-width:min(94vw,600px); }
+#skill-bar:empty{ display:none; }
+#skill-bar .skill-btn{ border-color:var(--gold); color:var(--gold); font-weight:700; }
+#skill-bar .skill-btn.on{ background:linear-gradient(180deg,#6a4a12,#3a2608); box-shadow:0 0 14px rgba(244,201,93,.6); }
+#skill-bar .skill-btn:disabled{ opacity:.45; border-color:#5a4630; color:#c9bfa8; }
+#skill-bar .skill-text{ font-size:11px; color:#e9dcc0; }
+.legal-tag.skill{ background:linear-gradient(180deg,#ffe27a,#d99a12); color:#2a1600; border:1px solid #fff3c0; font-weight:800; }
+.cell.legal-skill{ cursor:pointer; box-shadow:inset 0 0 0 3px rgba(255,215,90,.95), inset 0 0 18px rgba(255,200,60,.6); animation:attackPulse 1.1s ease-in-out infinite; }
+.cell.skill-range{ box-shadow:inset 0 0 0 2px rgba(255,215,90,.55); }
+.skill-flash{ position:absolute; inset:0; z-index:4; pointer-events:none; background:radial-gradient(circle, rgba(255,240,170,.9), rgba(255,150,40,.4) 55%, transparent 75%); animation:skillFlash .7s ease-out forwards; }
+@keyframes skillFlash{ from{ opacity:1; transform:scale(.6); } to{ opacity:0; transform:scale(1.25); } }
+#skill-cutin{ position:fixed; left:0; right:0; top:38%; z-index:7; pointer-events:none; opacity:0; }
+#skill-cutin .band{ display:flex; align-items:center; justify-content:center; gap:16px; padding:10px 0; background:linear-gradient(90deg,transparent,rgba(20,10,4,.92) 15%,rgba(20,10,4,.92) 85%,transparent); border-top:2px solid var(--gold); border-bottom:2px solid var(--gold); }
+#skill-cutin.cpu .band{ border-color:#ff6b5a; }
+#skill-cutin.player .band{ border-color:var(--teal); }
+#skill-cutin .who{ width:64px; height:64px; display:block; }
+#skill-cutin .who svg{ width:100%; height:100%; }
+#skill-cutin .txt{ display:flex; flex-direction:column; }
+#skill-cutin small{ color:#c9bfa8; font-size:12px; }
+#skill-cutin b{ color:var(--gold); font-size:clamp(20px,5vw,30px); letter-spacing:.08em; text-shadow:0 0 12px rgba(244,201,93,.6); }
+#skill-cutin.show{ animation:cutin 1.3s ease forwards; }
+@keyframes cutin{ 0%{ opacity:0; transform:translateX(-30%); } 15%{ opacity:1; transform:none; } 80%{ opacity:1; transform:none; } 100%{ opacity:0; transform:translateX(20%); } }
+@media (prefers-reduced-motion: reduce){ #skill-cutin.show{ animation:none; opacity:1; } .skill-flash{ animation:none; opacity:0; } #sp-row .sp.full{ animation:none; } }
+
+/* ==== 冒険：章を選ぶ ==== */
+#campaign, #army{ justify-content:flex-start; overflow-y:auto; padding:3vh 12px 24px; box-sizing:border-box; }
+#campaign .stage-panel{ width:100%; max-width:880px; text-align:center; }
+#campaign h2, #army h2{ margin:0 0 10px; color:var(--gold); font-size:20px; letter-spacing:.12em; }
+.campaign-info{ font-size:12px; color:#c9bfa8; margin-bottom:12px; }
+.chapter-list{ display:grid; grid-template-columns:repeat(auto-fill, minmax(min(250px, 90vw), 1fr)); gap:10px; }
+.chapter-card{
+  display:flex; flex-direction:column; gap:5px; align-items:flex-start; text-align:left; margin:0; padding:12px 14px;
+  border:2px solid #5a4630; border-radius:6px; color:#f4e6c4; cursor:pointer;
+  background:linear-gradient(160deg,#3a2614,#22140a); box-shadow:0 6px 16px rgba(0,0,0,.45);
+  transition:transform .15s ease, border-color .15s ease;
+}
+.chapter-card:hover:not([disabled]), .chapter-card:focus-visible{ transform:translateY(-3px); border-color:var(--gold); outline:none; }
+.chapter-card b{ color:var(--gold); font-size:15px; }
+.chapter-card.done{ border-color:#3f7a52; }
+.chapter-card.locked{ opacity:.5; cursor:not-allowed; }
+.chapter-card span{ font-size:11.5px; line-height:1.5; color:#c9bfa8; }
+.chapter-card .story{ color:#e9dcc0; }
+.chapter-card .enemy{ display:flex; align-items:center; gap:2px; flex-wrap:wrap; }
+.chapter-card .enemy i{ width:26px; height:26px; display:inline-block; }
+.chapter-card .enemy i svg{ width:100%; height:100%; }
+.chapter-card .enemy em{ font-style:normal; margin-left:4px; }
+.chapter-card .reward{ color:#9fd8b0; }
+
+/* ==== 軍団編成 ==== */
+#army .army-panel{ width:100%; max-width:720px; text-align:center; }
+.army-sub{ font-size:12px; color:#c9bfa8; margin-bottom:10px; line-height:1.6; }
+.army-budget{ display:flex; align-items:center; gap:10px; justify-content:center; font-size:13px; color:#f4e6c4; font-weight:700; }
+.army-budget .bar{ width:min(260px,50vw); height:10px; border-radius:5px; background:#2a1c10; border:1px solid #5a4630; overflow:hidden; }
+.army-budget .bar i{ display:block; height:100%; background:linear-gradient(90deg,var(--teal),var(--gold)); transition:width .2s ease; }
+.army-budget .bar.over i{ background:#ff5a5a; }
+.army-preview{ display:inline-flex; flex-direction:column; gap:2px; margin:10px auto; padding:4px; background:#1a120a; border:1px solid #5a4630; border-radius:4px; }
+.army-preview .prow{ display:grid; grid-template-columns:repeat(8, 30px); gap:2px; }
+.army-preview i{ width:30px; height:30px; display:block; background:#2e4a26; }
+.army-preview i svg{ width:100%; height:100%; }
+.army-list{ display:flex; flex-direction:column; gap:6px; text-align:left; }
+.army-row{ display:grid; grid-template-columns:44px minmax(90px,130px) 1fr auto; gap:8px; align-items:center; padding:6px 10px; border:1px solid #4a3826; border-radius:6px; background:rgba(30,20,12,.85); }
+.army-row.in{ border-color:var(--teal); background:rgba(24,48,44,.55); }
+.army-row.locked{ opacity:.5; }
+.army-row .ic{ width:40px; height:40px; display:block; }
+.army-row .ic svg{ width:100%; height:100%; }
+.army-row .nm b{ display:block; color:var(--gold); font-size:13px; }
+.army-row .nm small{ color:#c9bfa8; font-size:10.5px; }
+.army-row .ds{ font-size:10.5px; color:#c9bfa8; line-height:1.5; }
+.army-row .ds em{ font-style:normal; color:#ffe08a; }
+.army-row .ct{ display:flex; align-items:center; gap:6px; white-space:nowrap; }
+.army-row .ct .ctl{ margin:0; padding:5px 10px; min-width:34px; }
+.army-row .ct .toggle.on{ border-color:var(--teal); color:var(--teal); }
+.army-row .ct .cnt{ min-width:18px; text-align:center; color:#f4e6c4; font-weight:700; }
+.army-row .ct .fixed{ font-size:11px; color:#b3a588; }
+.army-problem{ min-height:18px; margin-top:8px; color:#ff8a7a; font-size:12px; }
+.army-actions{ display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin-top:8px; }
+.army-actions #btnArmyOk{ margin:0; font-size:15px; padding:10px 26px; }
+.army-actions #btnArmyOk:disabled{ opacity:.45; cursor:not-allowed; }
+[hidden]{ display:none !important; }
+@media (max-width:560px){
+  .army-row{ grid-template-columns:36px 1fr auto; }
+  .army-row .ds{ grid-column:1 / -1; }
+}
+.cell.legal-skill{ animation:skillPulse 1.1s ease-in-out infinite; }
+@keyframes skillPulse{
+  0%,100%{ box-shadow:inset 0 0 0 3px rgba(255,215,90,.95), inset 0 0 14px rgba(255,200,60,.45); }
+  50%{ box-shadow:inset 0 0 0 3px rgba(255,240,170,1), inset 0 0 24px rgba(255,200,60,.8); }
+}
+@media (prefers-reduced-motion: reduce){ .cell.legal-skill{ animation:none; } }
+.army-actions #btnArmyOk{
+  border-radius:10px; border:2px solid var(--gold); font-weight:700; cursor:pointer;
+  background:linear-gradient(180deg,#2a1f16,#17110c); color:var(--gold);
+}
+.army-actions #btnArmyOk:hover:not(:disabled){ transform:translateY(-2px); box-shadow:0 0 16px rgba(244,201,93,.4); }

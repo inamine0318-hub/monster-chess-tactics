@@ -4,9 +4,12 @@
   const R = window.Rules;
   const N = R.BOARD_SIZE;
   const LEVEL_KEY = 'mct.level';
-  const MODE_KEY = 'mct.mode';        // 'cpu'＝CPU対戦／'pvp'＝2人対戦（1台を交代で使う）
+  const MODE_KEY = 'mct.mode';        // 'campaign'＝冒険／'cpu'＝CPU対戦／'pvp'＝2人対戦（1台を交代で使う）
   const WINS_KEY = 'mct.wins';        // ステージ別の勝利記録 { ステージ: { easy:true, ... } }
   const TUTORIAL_KEY = 'mct.tutorialSeen';
+  const CAMPAIGN_KEY = 'mct.campaign'; // 冒険の進み具合 { cleared: クリアした章の数 }
+  const ARMY_KEY = 'mct.army';         // 最後に編成した軍団 { 'campaign'|'cpu'|'pvp-player'|'pvp-cpu': [駒の種類...] }
+  const C = window.Campaign;
 
   let game = null; // ルール上の対局状態（rules.js の createGame）
   // 表示・操作だけに使う状態（勝敗やHPには影響しない）
@@ -22,11 +25,31 @@
     notice:'',
     fxSerial:0,         // 演出の通し番号（同じ見た目の演出でも再生し直すため）
     stage:'random',     // ステージ選択画面で選んだステージ（'random' ならランダム）
-    mode:'cpu',         // 'cpu'＝CPU対戦／'pvp'＝2人対戦
+    mode:'cpu',         // 'campaign'＝冒険／'cpu'＝CPU対戦／'pvp'＝2人対戦
+    skillMode:false,    // 必殺技の使い先を選んでいるところか
+    chapter:null,       // 冒険で挑んでいる章（CHAPTERS の番号）
+    armies:null,        // 今の対局の軍団 { player:[...], cpu:[...] }（null ならクラシック）
+    draft:[],           // 編成画面で組んでいる軍団
+    draftSide:'player', // 編成画面でどちらの陣営を組んでいるか（2人対戦では両方）
   };
   try { const lv = localStorage.getItem(LEVEL_KEY); if(window.AI.LEVELS[lv]) ui.level = lv; } catch (e) {}
-  try { if(localStorage.getItem(MODE_KEY) === 'pvp') ui.mode = 'pvp'; } catch (e) {}
+  try { const md = localStorage.getItem(MODE_KEY); if(md === 'pvp' || md === 'campaign') ui.mode = md; } catch (e) {}
   const isPvp = () => ui.mode === 'pvp';
+  const isCampaign = () => ui.mode === 'campaign';
+  const chapter = () => (isCampaign() && ui.chapter != null) ? C.CHAPTERS[ui.chapter] : null;
+  // CPU の強さ（冒険では章ごとに決まっている）
+  const cpuLevel = () => chapter() ? chapter().level : ui.level;
+
+  // 冒険の進み具合（端末に保存）
+  function loadCleared(){
+    try { const v = JSON.parse(localStorage.getItem(CAMPAIGN_KEY)); return Math.max(0, Math.min(C.CHAPTERS.length, (v && v.cleared) | 0)); } catch (e) { return 0; }
+  }
+  function saveCleared(n){ try { localStorage.setItem(CAMPAIGN_KEY, JSON.stringify({ cleared:n })); } catch (e) {} }
+  function loadArmies(){ try { return JSON.parse(localStorage.getItem(ARMY_KEY)) || {}; } catch (e) { return {}; } }
+  function saveArmy(key, army){
+    const a = loadArmies(); a[key] = army;
+    try { localStorage.setItem(ARMY_KEY, JSON.stringify(a)); } catch (e) {}
+  }
   // 人が操作する手番か（CPU対戦ならプレイヤー側だけ、2人対戦なら両方）
   const humanTurn = () => game && !game.gameOver && (isPvp() || game.turn === 'player');
 
@@ -159,7 +182,10 @@
     ensureBoard();
     const board = $('board');
     const selected = game.pieces.find(p => p.id === ui.selectedId) || null;
-    const legal = selected ? R.getLegalMoves(selected, game.pieces, game.terrain) : [];
+    // 必殺技の使い先を選んでいるときは、移動・攻撃のマスの代わりに必殺技のマスを出す
+    const skillOn = !!(selected && ui.skillMode);
+    const legal = selected && !skillOn ? R.getLegalMoves(selected, game.pieces, game.terrain) : [];
+    const skillTargets = skillOn ? R.getSkillTargets(selected, game) : [];
     const fx = ui.fx || { movedId:null, attack:null, damagedIds:[], defeatedAt:null, hits:[], mineAt:null, healAt:null };
     const playerCanAct = humanTurn();
     // 手番の表示（台座の発光・待機モーション）は盤面のクラスで切り替える＝手番交代で駒を作り直さない
@@ -187,6 +213,18 @@
           aria += '、' + sideName(p.owner) + 'の' + def.label + ' HP' + p.hp + '/' + def.hp + (p.shield ? '、シールドあり' : '') + (p.stuck > 0 ? '、沼にはまって動けない' : '');
         }
 
+        const skillHere = skillTargets.find(t => t.row===r && t.col===c);
+        if(skillHere){
+          const self = skillHere.row === selected.row && skillHere.col === selected.col;
+          cls += ' legal-skill';
+          html += '<div class="legal-tag skill">★ ' + (self ? '発動' : '必殺') + '</div>';
+          title = '必殺技「' + R.SKILLS[selected.type].name + '」をここに使えます／' + title;
+          aria += '、必殺技を使えます';
+        }
+        // 必殺技が届く範囲（使い先が1つだけのとき＝その場で発動する技などは、範囲をうっすら出す）
+        if(skillTargets.length === 1 && skillTargets[0].area.some(([ar, ac]) => ar===r && ac===c)) cls += ' skill-range';
+        if(fx.skillArea && fx.skillArea.some(([ar, ac]) => ar===r && ac===c)){ html += '<div class="skill-flash"></div>'; hasFx = true; }
+
         const legalHere = legal.find(m => m.row===r && m.col===c);
         if(legalHere){
           if(legalHere.attack){
@@ -208,7 +246,7 @@
           if(p.id===fx.movedId || fx.damagedIds.includes(p.id) || (fx.attack && fx.attack.attackerId===p.id)) hasFx = true;
           if(p.id === ui.selectedId){ cls += ' selected-cell'; aria += '、選択中'; }
           if(p.owner === game.turn && playerCanAct) cls += ' selectable';
-        } else if(fx.defeatedAt && fx.defeatedAt.row===r && fx.defeatedAt.col===c){
+        } else if((fx.defeatedAt && fx.defeatedAt.row===r && fx.defeatedAt.col===c) || (fx.defeatedList || []).some(d => d.row===r && d.col===c)){
           html += DEFEAT_FX;
           hasFx = true;
         }
@@ -257,8 +295,8 @@
     $('tagCpu').textContent = teamName('cpu') + '・残り' + game.pieces.filter(p => p.owner==='cpu').length;
     $('tagPlayer').textContent = teamName('player') + '・残り' + game.pieces.filter(p => p.owner==='player').length;
     const turnNo = Math.min(R.MAX_TURNS_PER_SIDE, Math.floor(game.ply / 2) + 1);
-    const modeLabel = isPvp() ? '2人対戦' : window.AI.LEVELS[ui.level].label;
-    $('hudCenter').textContent = (R.FIELDS[game.field] ? R.FIELDS[game.field].label + '・' : '') + 'ターン ' + turnNo + ' / ' + R.MAX_TURNS_PER_SIDE + '・' + modeLabel;
+    const modeLabel = isPvp() ? '2人対戦' : chapter() ? chapter().title + '・' + window.AI.LEVELS[cpuLevel()].label : window.AI.LEVELS[ui.level].label;
+    $('hudCenter').textContent = (R.FIELDS[game.field] && !chapter() ? R.FIELDS[game.field].label + '・' : '') + 'ターン ' + turnNo + ' / ' + R.MAX_TURNS_PER_SIDE + '・' + modeLabel;
     // 隠しアイテムの残り数（場所は見せない）
     $('items-left').textContent = '隠しアイテム残り：💣 地雷 ' + (game.mines || []).length + '・💗 回復 ' + (game.heals || []).length + '・🛡 シールド ' + (game.shields || []).length;
 
@@ -275,6 +313,8 @@
       banner.classList.add('turn-flash');
     }
     $('notice').textContent = ui.notice;
+    renderSp();
+    renderSkillBar();
 
     if(!playing){ banner.textContent = '対局終了：' + resultText().title; return; }
     if(game.turn === 'cpu' && !isPvp()){
@@ -282,6 +322,10 @@
       return;
     }
     const sel = game.pieces.find(p => p.id === ui.selectedId);
+    if(sel && ui.skillMode){
+      banner.textContent = '必殺技「' + R.SKILLS[sel.type].name + '」：★のマスを選んでください（Esc で取り消し）';
+      return;
+    }
     if(sel){
       const def = R.PIECE_TYPES[sel.type];
       banner.textContent = sel.stuck > 0
@@ -290,6 +334,34 @@
       return;
     }
     banner.textContent = teamName(game.turn) + 'の手番：動かす駒を選んでください';
+  }
+
+  // 必殺ゲージ（両陣営）
+  function renderSp(){
+    for(const side of ['cpu', 'player']){
+      const v = (game.sp && game.sp[side]) || 0, full = v >= R.SP_MAX;
+      const el = $(side === 'cpu' ? 'spCpu' : 'spPlayer');
+      const pips = Array.from({ length:R.SP_MAX }, (_, i) => '<i class="' + (i < v ? 'on' : '') + '"></i>').join('');
+      const html = '<span class="lbl">' + escapeHTML(sideName(side)) + 'の必殺ゲージ</span><span class="pips">' + pips + '</span>' + (full ? '<span class="full">満タン！</span>' : '');
+      el.classList.toggle('full', full);
+      el.setAttribute('aria-label', sideName(side) + 'の必殺ゲージ ' + v + ' / ' + R.SP_MAX + (full ? '（満タン）' : ''));
+      if(el._html !== html){ el.innerHTML = html; el._html = html; }
+    }
+  }
+  // 選んだ駒の必殺技（人の手番だけ）。ゲージが満タンで使い先があれば押せる
+  function renderSkillBar(){
+    const bar = $('skill-bar');
+    const sel = game.pieces.find(p => p.id === ui.selectedId);
+    let html = '';
+    if(sel && humanTurn() && sel.owner === game.turn){
+      const sk = R.SKILLS[sel.type];
+      const ready = R.skillReady(game, sel.owner);
+      const targets = ready ? R.getSkillTargets(sel, game) : [];
+      const why = !ready ? '（ゲージが満タンになると使える）' : sel.stuck > 0 ? '（沼にはまっていて使えない）' : !targets.length ? '（今は届く相手がいない）' : '';
+      html = '<button type="button" class="ctl skill-btn' + (ui.skillMode ? ' on' : '') + '" id="btnSkill"' + (targets.length ? '' : ' disabled') + ' aria-pressed="' + ui.skillMode + '">★ 必殺技「' + escapeHTML(sk.name) + '」' + (ui.skillMode ? '（取り消す）' : '') + '</button>'
+        + '<span class="skill-text">' + escapeHTML(sk.text) + escapeHTML(why) + '</span>';
+    }
+    if(bar._html !== html){ bar.innerHTML = html; bar._html = html; }
   }
 
   function updateControls(){
@@ -410,10 +482,24 @@
       }
     }
     if(ev.promoted){ const at = ev.end || ev.to; fx.hits.push({ row:at.row, col:at.col, text:'進化！', kind:'promo' }); }
+    // 必殺技
+    if(ev.skill){
+      const sk = ev.skill;
+      fx.skillArea = sk.area || [];
+      fx.defeatedList = [];
+      for(const h of sk.hits){
+        if(h.killed){ fx.defeatedList.push({ row:h.row, col:h.col }); fx.hits.push({ row:h.row, col:h.col, text:'撃破', kind:'ko' }); }
+        else if(h.blocked) fx.hits.push({ row:h.row, col:h.col, text:'🛡 防御！', kind:'block' });
+        else { fx.damagedIds.push(h.id); fx.hits.push({ row:h.row, col:h.col, text:'-' + h.dmg, kind:'dmg' }); }
+      }
+      for(const h of sk.heals) fx.hits.push({ row:h.row, col:h.col, text:'回復 +' + h.amount, kind:'heal' });
+      if(sk.spawn){ fx.movedId = sk.spawn.id; fx.hits.push({ row:sk.spawn.row, col:sk.spawn.col, text:'分裂！', kind:'promo' }); }
+    }
     return fx;
   }
 
   function soundFor(ev){
+    if(ev.skill) return 'skill';
     if(ev.mine) return 'mine';
     if(ev.push && (ev.push.mine || (ev.push.lava && ev.push.lava.killed))) return 'mine';
     if(ev.lava && !ev.lava.blocked) return 'lava';
@@ -441,11 +527,17 @@
     }
   }
 
-  function commitMove(pieceId, row, col){
+  // skill＝true なら必殺技を (row,col) に使う
+  function commitMove(pieceId, row, col, skill){
     if(game.turn === 'player' || isPvp()) ui.notice = ''; // お知らせ（地雷など）は人が次に指すまで残す
+    const noticeBefore = ui.notice;
     const oldRect = capturePieceRect(pieceId);
-    const ev = R.applyMove(game, pieceId, row, col);
+    const user = game.pieces.find(p => p.id === pieceId);
+    const userType = user && user.type;
+    const ev = skill ? R.applySkill(game, pieceId, row, col) : R.applyMove(game, pieceId, row, col);
+    if(!ev) return; // 使えない必殺技（起きないはず）
     ui.selectedId = null;
+    ui.skillMode = false;
     ui.lastTrail = { from:ev.from, to:ev.end || ev.to, owner:ev.owner };
     ui.fx = fxFromEvent(ev);
     ui.fxSerial += 1;
@@ -476,6 +568,13 @@
         + (pu.mine ? '（隠し地雷が爆発）' : '') + (pu.stuck ? '（沼にはまった）' : '') + (pu.warp ? '（ワープした）' : '') + (pu.slide ? '（氷ですべった）' : '');
       if(pu.mine || pu.heal || pu.shieldGot) ui.history = [];
     }
+    if(ev.skill){
+      const sk = ev.skill, ko = sk.hits.filter(h => h.killed).length, dmg = sk.hits.filter(h => !h.killed && !h.blocked).length;
+      const detail = [ko ? ko + '体を撃破' : '', dmg ? dmg + '体にダメージ' : '', sk.hits.some(h => h.blocked) ? 'シールドで防がれた' : '',
+        sk.heals.length ? sk.heals.length + '体を回復' : '', sk.spawn ? 'スライムが1体増えた' : ''].filter(Boolean).join('・');
+      ui.notice = who + 'の' + R.PIECE_TYPES[userType].label + 'が必殺技「' + sk.name + '」！' + (detail ? '（' + detail + '）' : '') + (ui.notice !== noticeBefore ? ' ' + ui.notice : '');
+      showCutin(ev.owner, userType, sk.name);
+    }
     resolveAutoPass();
     renderBoard();
     flipAnimateMove(pieceId, oldRect);
@@ -493,9 +592,9 @@
   }
   function cpuTakeTurn(){
     if(!game || game.gameOver || game.turn !== 'cpu' || isPvp()) return;
-    const move = window.AI.chooseMove(game, ui.level);
+    const move = window.AI.chooseMove(game, cpuLevel());
     if(!move){ resolveAutoPass(); renderBoard(); if(game.gameOver) onGameOver(); return; }
-    commitMove(move.pieceId, move.row, move.col);
+    commitMove(move.pieceId, move.row, move.col, move.skill);
   }
 
   // ---- 操作 ----
@@ -528,6 +627,18 @@
     const clicked = R.pieceAt(game.pieces, r, c);
     const selected = game.pieces.find(p => p.id === ui.selectedId) || null;
 
+    // 必殺技の使い先を選んでいるとき：★のマスなら発動、それ以外を押したら取り消し
+    if(selected && ui.skillMode){
+      const t = R.getSkillTargets(selected, game).find(x => x.row===r && x.col===c);
+      if(t){
+        ui.history.push(R.cloneGame(game));
+        commitMove(selected.id, r, c, true);
+        return;
+      }
+      ui.skillMode = false;
+      renderBoard();
+      return;
+    }
     if(selected){
       const target = R.getLegalMoves(selected, game.pieces, game.terrain).find(m => m.row===r && m.col===c);
       if(target){
@@ -582,6 +693,7 @@
     cancelCpu();
     game = ui.history.pop();
     ui.selectedId = null; ui.lastTrail = null; ui.fx = null; ui.notice = '';
+    ui.skillMode = false;
     $('result-overlay').classList.remove('active');
     window.Bgm.play('battle');
     renderBoard();
@@ -613,8 +725,29 @@
     window.Bgm.stop();
     window.Sound.play(winner === null ? 'draw' : (winner === 'player' || isPvp()) ? 'win' : 'lose');
     // CPU対戦で勝ったら、ステージ別の勝利記録に残す
-    if(!isPvp() && winner === 'player'){ saveWin(game.field, ui.level); renderStageSelect(); }
+    if(ui.mode === 'cpu' && winner === 'player'){ saveWin(game.field, ui.level); renderStageSelect(); }
     const t = resultText();
+    let next = false;
+    // 冒険：勝てば章クリア。ご褒美（仲間・軍資金）を知らせ、次の章へ進めるようにする
+    if(chapter()){
+      const ch = chapter();
+      if(winner === 'player'){
+        const before = loadCleared();
+        if(ui.chapter + 1 > before) saveCleared(ui.chapter + 1);
+        t.title = ch.title + ' クリア！';
+        const rw = [];
+        if(ui.chapter + 1 > before){
+          if(ch.reward.unlock) rw.push(R.PIECE_TYPES[ch.reward.unlock].label + 'が仲間になった！');
+          if(ch.reward.budget) rw.push('軍資金が' + ch.reward.budget + '増えた！');
+        }
+        next = ui.chapter + 1 < C.CHAPTERS.length;
+        t.desc = (rw.length ? rw.join(' ') : '敵の王を撃破しました。') + (next ? '' : ' すべての章をクリアしました。おめでとう！');
+      } else {
+        t.title = ch.title + '：' + (winner === 'cpu' ? '敗北' : '引き分け');
+        t.desc += ' 軍団の編成を変えて、もう一度挑もう。';
+      }
+    }
+    $('btnNextChapter').hidden = !next;
     $('resultTitle').textContent = t.title;
     $('resultDesc').textContent = t.desc;
     const overlay = $('result-overlay');
@@ -622,7 +755,7 @@
     overlay.classList.toggle('win-cpu', winner === 'cpu');
     overlay.classList.toggle('win-none', winner === null);
     overlay.classList.add('active');
-    $('btnRestart').focus();
+    (next ? $('btnNextChapter') : $('btnRestart')).focus();
   }
 
   // ---- 遊び方 ----
@@ -674,6 +807,21 @@
       +   '<li>格闘家が攻撃して相手が生き残ると（反撃のあとも格闘家が生きていれば）、相手を攻撃した向きに1マス押し出します。</li>'
       +   '<li>押し先が盤の外・駒がいる・相手が入れない川のときは押し出しません。押し出された駒も、溶岩・沼・氷・ワープ・隠しアイテムの効果を受けます。</li>'
       + '</ul>'
+      + '<h3>必殺技 <span class="tentative">（技の中身・数値は仮ルール）</span></h3><ul>'
+      +   '<li>両陣営に<b>必殺ゲージ</b>（最大'+R.SP_MAX+'）があります。自分の手番を終えるたびに+1、自分の駒が倒されるたびに+1。</li>'
+      +   '<li>満タンのとき、駒を選んで「★ 必殺技」を押し、★のマスを選ぶと発動します。移動の代わりに使い、ゲージは0に戻ります。</li>'
+      +   '<li>必殺技のダメージは地形で軽減されず、反撃も受けません（シールドは1回防ぎます）。沼にはまった駒は使えません。</li>'
+      +   Object.keys(R.SKILLS).map(k => '<li><b>'+R.PIECE_TYPES[k].label+'「'+R.SKILLS[k].name+'」</b>：'+R.SKILLS[k].text+'</li>').join('')
+      + '</ul>'
+      + '<h3>軍団編成 <span class="tentative">（コスト・予算は仮ルール）</span></h3><ul>'
+      +   '<li>対局の前に、予算の中で出陣する駒を選びます（CPU対戦・2人対戦の予算は'+R.ARMY_BUDGET+'）。王は必ず出陣。王とスライム以外は1体ずつ、スライムは'+R.MAX_PAWNS+'体まで。</li>'
+      +   '<li>コスト：' + Object.keys(R.ARMY_COST).filter(k => k !== 'KING').map(k => R.PIECE_TYPES[k].label + ' ' + R.ARMY_COST[k]).join('、') + '。</li>'
+      +   '<li>並び方は決まっています（スライム以外は奥の列、スライムは手前の列に中央から）。「クラシック」を選ぶと、両陣営とも従来の全16体で対局します。</li>'
+      + '</ul>'
+      + '<h3>冒険 <span class="tentative">（章の中身は仮）</span></h3><ul>'
+      +   '<li>6つの章を順番に攻略します。章ごとにステージ・敵の軍団・CPUの強さが決まっています。</li>'
+      +   '<li>クリアすると新しいモンスターが仲間になったり、軍資金（編成の予算）が増えたりします。記録は端末に保存されます。</li>'
+      + '</ul>'
       + '<h3>2人対戦</h3><ul>'
       +   '<li>タイトル画面で「2人対戦」を選ぶと、1台の端末を交代で使って、青陣営（1P・下側）と赤陣営（2P・上側）で対戦できます。「1手戻す」は直前の1手を取り消します。</li>'
       + '</ul>'
@@ -705,8 +853,10 @@
 
   function renderMode(){
     document.querySelectorAll('#title .mode button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === ui.mode)));
-    $('title').classList.toggle('mode-pvp', isPvp()); // 2人対戦では CPU の強さを隠す
-    $('titleNote').textContent = isPvp()
+    $('title').classList.toggle('mode-pvp', ui.mode !== 'cpu'); // 冒険・2人対戦では CPU の強さを選ばない
+    $('titleNote').textContent = isCampaign()
+      ? '6つの章を順番に攻略します。章をクリアすると新しいモンスターが仲間になり、軍資金（編成の予算）が増えます。'
+      : isPvp()
       ? '1台を交代で使います。青陣営（1P・下側）が先手、赤陣営（2P・上側）が後手です。駒をクリック（またはキーボード）で操作してください。'
       : 'CPU陣営は自動で着手します。あなた（プレイヤー陣営）は駒をクリック（またはキーボード）で操作してください。';
   }
@@ -745,9 +895,11 @@
 
   function startGame(){
     cancelCpu();
-    game = R.createGame(null, ui.stage === 'random' ? undefined : ui.stage);
+    const field = chapter() ? chapter().field : (ui.stage === 'random' ? undefined : ui.stage);
+    game = R.createGame(null, field, { armies:ui.armies });
     ui.selectedId = null; ui.history = []; ui.lastTrail = null; ui.fx = null;
-    ui.notice = 'ステージ：' + R.FIELDS[game.field].label + '（' + R.FIELDS[game.field].text + '）' + (STAGE_TIPS[game.field] ? ' 💡' + STAGE_TIPS[game.field] : '');
+    ui.skillMode = false;
+    ui.notice = (chapter() ? chapter().title + '：' + chapter().story + ' ' : '') + 'ステージ：' + R.FIELDS[game.field].label + '（' + R.FIELDS[game.field].text + '）' + (STAGE_TIPS[game.field] ? ' 💡' + STAGE_TIPS[game.field] : '');
     ui.lastAnnouncedTurn = null; ui.focus = { row:N-1, col:4 };
     $('result-overlay').classList.remove('active');
     showTerrainInfo(null);
@@ -766,6 +918,8 @@
     { t:'勝利条件', b:'相手の<b>古代ロボット（王・王冠の駒）</b>を倒せば勝ち。自分の王を守りながら攻めよう。' },
     { t:'動かし方', b:'自分の駒を選ぶと、動けるマスに「<b>● 移動</b>」、攻撃できる敵に「<b>⚔ 攻撃 -N</b>」が出ます。そのマスを選べば着手。<br>マスを選ぶと、盤の下に地形と駒の能力が出ます（相手の駒も確認できます）。' },
     { t:'戦闘', b:'攻撃した側が先にダメージを与え、生き残った相手は<b>反撃</b>します。駒の下のハートが残りHP。<br>弓兵の射撃は反撃されません。格闘家は相手を1マス<b>押し出します</b>。' },
+    { t:'必殺技', b:'自分の手番を終えるたびと、自分の駒が倒されるたびに<b>必殺ゲージ</b>がたまります（最大'+R.SP_MAX+'）。<br>満タンになったら駒を選んで「<b>★ 必殺技</b>」を押し、★のマスを選ぶと発動。駒ごとに技が違います（移動の代わりに使います）。' },
+    { t:'軍団編成と冒険', b:'対局の前に、<b>予算の中で出陣する駒を選びます</b>。強い駒ほどコストが高い。<br>タイトルの「<b>冒険</b>」では6つの章を順番に攻略。クリアすると新しいモンスターが仲間になり、軍資金が増えます。' },
     { t:'ステージと隠しアイテム', b:'ステージごとに溶岩・ワープ・氷・沼・泉などの仕掛けがあります。<br>盤には見えない<b>地雷・回復・シールド</b>が隠れています。残りの数は盤の上に出ます。' },
   ];
   let tutorialPage = 0;
@@ -812,6 +966,135 @@
     $('btnBoard').focus();
   }
 
+  // ---- 必殺技のカットイン（表示のみ・操作はふさがない） ----
+  let cutinTimer = null;
+  function showCutin(owner, type, name){
+    const el = $('skill-cutin');
+    $('cutinIcon').innerHTML = ICONS[type];
+    $('cutinSub').textContent = sideName(owner) + 'の' + R.PIECE_TYPES[type].label;
+    $('cutinName').textContent = '必殺技「' + name + '」';
+    el.className = owner;
+    void el.offsetWidth; // アニメーションを最初から再生させる
+    el.classList.add('show');
+    clearTimeout(cutinTimer);
+    cutinTimer = setTimeout(() => el.classList.remove('show'), 1300);
+  }
+
+  // ---- 冒険：章を選ぶ ----
+  function renderCampaign(){
+    const cleared = loadCleared();
+    const st = C.stateAfter(cleared);
+    $('campaignInfo').innerHTML = 'クリア ' + cleared + ' / ' + C.CHAPTERS.length + '章・軍資金 ' + st.budget
+      + '・仲間：' + st.unlocked.map(t => R.PIECE_TYPES[t].label).join('、');
+    $('chapterList').innerHTML = C.CHAPTERS.map((ch, i) => {
+      const locked = i > cleared, done = i < cleared;
+      const reward = [ch.reward.unlock ? R.PIECE_TYPES[ch.reward.unlock].label + 'が仲間に' : '', ch.reward.budget ? '軍資金+' + ch.reward.budget : ''].filter(Boolean).join('・');
+      return '<button type="button" class="chapter-card' + (locked ? ' locked' : '') + (done ? ' done' : '') + '" data-chapter="' + i + '"' + (locked ? ' disabled' : '') + '>'
+        + '<b>' + (done ? '✔ ' : locked ? '🔒 ' : '') + escapeHTML(ch.title) + '</b>'
+        + '<span class="meta">' + R.FIELDS[ch.field].label + '・CPU：' + window.AI.LEVELS[ch.level].label + '・敵 ' + ch.enemy.length + '体</span>'
+        + '<span class="story">' + (locked ? '前の章をクリアすると挑戦できる' : escapeHTML(ch.story)) + '</span>'
+        + '<span class="enemy" aria-label="敵の軍団">' + (locked ? '' : ch.enemy.filter(t => t !== 'PAWN').map(t => '<i title="' + R.PIECE_TYPES[t].label + '">' + ICONS[t] + '</i>').join('') + (ch.enemy.includes('PAWN') ? '<em>＋スライム' + ch.enemy.filter(t => t === 'PAWN').length + '</em>' : '')) + '</span>'
+        + (reward ? '<span class="reward">🎁 ' + reward + '</span>' : '<span class="reward">🏁 最後の戦い</span>')
+        + '</button>';
+    }).join('');
+  }
+  function openCampaign(){
+    renderCampaign();
+    showScreen('campaign');
+    const cur = document.querySelector('.chapter-card:not([disabled])' + (ui.chapter != null ? '[data-chapter="' + ui.chapter + '"]' : ''))
+      || [...document.querySelectorAll('.chapter-card:not([disabled])')].pop();
+    if(cur) cur.focus();
+  }
+
+  // ---- 軍団編成 ----
+  // 今の形式での予算と使える駒
+  function armyRules(){
+    if(isCampaign()){ const st = C.stateAfter(loadCleared()); return { budget:st.budget, allowed:st.unlocked }; }
+    return { budget:R.ARMY_BUDGET, allowed:null };
+  }
+  const armyKey = () => isPvp() ? 'pvp-' + ui.draftSide : ui.mode;
+  const allowedType = (t, rules) => !rules.allowed || rules.allowed.includes(t);
+  function openArmy(side){
+    ui.draftSide = side;
+    const rules = armyRules();
+    const saved = loadArmies()[armyKey()];
+    const usable = a => a && !R.armyProblem(a, rules.budget) && a.every(t => allowedType(t, rules));
+    ui.draft = usable(saved) ? saved.slice() : R.randomArmy(rules.budget, null, rules.allowed, 4);
+    renderArmy();
+    showScreen('army');
+    $('btnArmyOk').focus();
+  }
+  function renderArmy(){
+    const rules = armyRules();
+    const cost = R.armyCost(ui.draft);
+    const teamLabel = isPvp() ? teamName(ui.draftSide) : 'あなた';
+    $('armyTitle').textContent = isPvp() ? teamLabel + 'の軍団を編成する' : '軍団を編成する';
+    $('armySub').textContent = chapter()
+      ? chapter().title + '（' + R.FIELDS[chapter().field].label + '）に出陣する軍団を選ぼう。🔒 の駒は冒険を進めると仲間になる'
+      : '予算の中で、出陣する駒を選ぼう。王は必ず出る。王とスライム以外は1体ずつ、スライムは' + R.MAX_PAWNS + '体まで';
+    $('armyCost').textContent = 'コスト ' + cost + ' / ' + rules.budget + '（' + ui.draft.length + '体）';
+    $('armyBar').style.width = Math.min(100, cost / rules.budget * 100) + '%';
+    $('armyBar').parentNode.classList.toggle('over', cost > rules.budget);
+    // 並び方の見本（手前の列＝スライム、奥の列＝それ以外。下から見た並び）
+    const front = Array(N).fill(null), back = Array(N).fill(null);
+    R.BACK_ROW.forEach((t, col) => { if(ui.draft.includes(t)) back[col] = t; });
+    const pawns = ui.draft.filter(t => t === 'PAWN').length;
+    [3, 4, 2, 5, 1, 6, 0, 7].slice(0, pawns).forEach(col => { front[col] = 'PAWN'; });
+    const row = arr => '<div class="prow">' + arr.map(t => '<i>' + (t ? ICONS[t] : '') + '</i>').join('') + '</div>';
+    $('armyPreview').innerHTML = row(front) + row(back);
+    const types = R.BACK_ROW.filter(t => t !== 'KING').concat(['PAWN']);
+    $('armyList').innerHTML = ['KING'].concat(types).map(t => {
+      const def = R.PIECE_TYPES[t], sk = R.SKILLS[t];
+      const n = ui.draft.filter(x => x === t).length;
+      const locked = !allowedType(t, rules);
+      let ctl;
+      if(t === 'KING') ctl = '<span class="fixed">必ず出陣</span>';
+      else if(locked) ctl = '<span class="fixed">🔒 冒険で仲間に</span>';
+      else if(t === 'PAWN') ctl = '<button type="button" class="ctl" data-act="dec" data-type="PAWN" aria-label="スライムを減らす"' + (n ? '' : ' disabled') + '>−</button><span class="cnt">' + n + '</span><button type="button" class="ctl" data-act="inc" data-type="PAWN" aria-label="スライムを増やす"' + (n < R.MAX_PAWNS ? '' : ' disabled') + '>＋</button>';
+      else ctl = '<button type="button" class="ctl toggle' + (n ? ' on' : '') + '" data-act="toggle" data-type="' + t + '" aria-pressed="' + !!n + '">' + (n ? '出陣する' : '控え') + '</button>';
+      return '<div class="army-row' + (n ? ' in' : '') + (locked ? ' locked' : '') + '">'
+        + '<span class="ic">' + ICONS[t] + '</span>'
+        + '<span class="nm"><b>' + def.label + '</b><small>コスト ' + R.ARMY_COST[t] + '・HP' + def.hp + '・ATK' + def.atk + '</small></span>'
+        + '<span class="ds">' + def.moveText + '<br><em>★ ' + sk.name + '：' + sk.text + '</em></span>'
+        + '<span class="ct">' + ctl + '</span></div>';
+    }).join('');
+    const problem = R.armyProblem(ui.draft, rules.budget);
+    $('armyProblem').textContent = problem || '';
+    $('btnArmyOk').disabled = !!problem;
+    $('btnArmyOk').textContent = (isPvp() && ui.draftSide === 'player') ? '決定して2Pの編成へ' : 'この軍団で出陣';
+    $('btnArmyClassic').hidden = isCampaign();
+  }
+  function onArmyClick(e){
+    const b = e.target.closest && e.target.closest('button[data-act]');
+    if(!b || b.disabled) return;
+    const t = b.dataset.type, act = b.dataset.act;
+    if(act === 'toggle'){
+      const i = ui.draft.indexOf(t);
+      if(i >= 0) ui.draft.splice(i, 1); else ui.draft.push(t);
+    } else if(act === 'inc') ui.draft.push('PAWN');
+    else if(act === 'dec'){ const i = ui.draft.lastIndexOf('PAWN'); if(i >= 0) ui.draft.splice(i, 1); }
+    window.Sound.play('select');
+    renderArmy();
+    const again = document.querySelector('#armyList button[data-act="' + act + '"][data-type="' + t + '"]');
+    if(again && !again.disabled) again.focus();
+  }
+  function confirmArmy(){
+    if(R.armyProblem(ui.draft, armyRules().budget)) return;
+    saveArmy(armyKey(), ui.draft.slice());
+    if(isPvp()){
+      if(ui.draftSide === 'player'){ ui.armies = { player:ui.draft.slice(), cpu:null }; openArmy('cpu'); return; }
+      ui.armies.cpu = ui.draft.slice();
+    } else {
+      // CPU の軍団：冒険は章ごとに決まっている。CPU対戦は同じ予算でランダムに組む
+      ui.armies = { player:ui.draft.slice(), cpu: chapter() ? chapter().enemy.slice() : R.randomArmy(R.ARMY_BUDGET, null, null, 4) };
+    }
+    startGame();
+  }
+  function armyBack(){
+    if(isPvp() && ui.draftSide === 'cpu'){ openArmy('player'); return; }
+    if(isCampaign()) openCampaign(); else openStageSelect();
+  }
+
   // ---- 初期化 ----
   if(window.Miniatures) document.body.insertAdjacentHTML('beforeend', window.Miniatures.DEFS); // ミニチュア駒の共有グラデーション
   spawnEmbers();
@@ -822,17 +1105,49 @@
   renderMode();
   renderBgmButtons();
   $('splash').addEventListener('click', leaveSplash);
-  $('btnBoard').addEventListener('click', openStageSelect);
+  $('btnBoard').addEventListener('click', () => { if(isCampaign()) openCampaign(); else openStageSelect(); });
   $('stageList').addEventListener('click', (e) => {
     const card = e.target.closest && e.target.closest('.stage-card');
     if(!card) return;
     ui.stage = card.dataset.stage;
-    startGame();
+    ui.chapter = null;
+    openArmy('player');
+  });
+  $('chapterList').addEventListener('click', (e) => {
+    const card = e.target.closest && e.target.closest('.chapter-card');
+    if(!card || card.disabled) return;
+    ui.chapter = Number(card.dataset.chapter);
+    openArmy('player');
+  });
+  $('btnCampaignBack').addEventListener('click', () => { showScreen('title'); $('btnBoard').focus(); });
+  $('btnCampaignReset').addEventListener('click', () => {
+    if(!window.confirm('冒険の記録（クリアした章・仲間・軍資金）を消して、最初からにしますか？')) return;
+    saveCleared(0); ui.chapter = null; renderCampaign();
+  });
+  $('armyList').addEventListener('click', onArmyClick);
+  $('btnArmyOk').addEventListener('click', confirmArmy);
+  $('btnArmyBack').addEventListener('click', armyBack);
+  $('btnArmyAuto').addEventListener('click', () => { const r = armyRules(); ui.draft = R.randomArmy(r.budget, null, r.allowed, 4); window.Sound.play('select'); renderArmy(); });
+  $('btnArmyClassic').addEventListener('click', () => { ui.armies = null; startGame(); });
+  $('btnNextChapter').addEventListener('click', () => {
+    $('result-overlay').classList.remove('active');
+    ui.chapter += 1;
+    openArmy('player');
+  });
+  $('skill-bar').addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('#btnSkill');
+    if(!b || b.disabled || !humanTurn()) return;
+    ui.skillMode = !ui.skillMode;
+    window.Sound.play('select');
+    renderBoard();
+    if(ui.skillMode){ const t = document.querySelector('#board .cell.legal-skill'); if(t) focusCell(Number(t.dataset.row), Number(t.dataset.col)); }
+    else { const btn = $('btnSkill'); if(btn) btn.focus(); }
   });
   $('btnStageBack').addEventListener('click', () => { showScreen('title'); $('btnBoard').focus(); });
   document.querySelectorAll('#title .mode button').forEach(b => {
     b.addEventListener('click', () => {
       ui.mode = b.dataset.mode;
+      ui.chapter = null;
       try { localStorage.setItem(MODE_KEY, ui.mode); } catch (e) {}
       renderMode();
     });
@@ -889,6 +1204,11 @@
     if(e.key === 'Escape'){
       if($('rules-overlay').classList.contains('active')){ closeRules(); return; }
       if($('tutorial-overlay').classList.contains('active')){ closeTutorial(); return; }
+      if(game && ui.skillMode && $('board-screen').classList.contains('active')){
+        ui.skillMode = false;
+        renderBoard();
+        return;
+      }
       if(game && ui.selectedId != null && $('board-screen').classList.contains('active')){
         ui.selectedId = null;
         renderBoard();

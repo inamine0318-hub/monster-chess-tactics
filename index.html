@@ -32,6 +32,7 @@
       <div class="mode" role="group" aria-label="対戦の形式">
         <span class="label">対戦の形式</span>
         <div class="opts">
+          <button type="button" data-mode="campaign">冒険</button>
           <button type="button" data-mode="cpu">CPU と対戦</button>
           <button type="button" data-mode="pvp">2人で対戦</button>
         </div>
@@ -63,6 +64,37 @@
     </div>
   </div>
 
+  <!-- 冒険：章を選ぶ -->
+  <div id="campaign" class="screen">
+    <div class="stage-panel">
+      <h2>冒険：章を選ぶ</h2>
+      <div id="campaignInfo" class="campaign-info"></div>
+      <div id="chapterList" class="chapter-list"></div>
+      <div class="stage-actions">
+        <button type="button" class="ctl" id="btnCampaignBack">もどる</button>
+        <button type="button" class="ctl" id="btnCampaignReset">記録を消す</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 軍団編成 -->
+  <div id="army" class="screen">
+    <div class="army-panel">
+      <h2 id="armyTitle">軍団を編成する</h2>
+      <div id="armySub" class="army-sub"></div>
+      <div class="army-budget"><span id="armyCost"></span><div class="bar"><i id="armyBar"></i></div></div>
+      <div id="armyPreview" class="army-preview" aria-label="並び方の見本"></div>
+      <div id="armyList" class="army-list"></div>
+      <div id="armyProblem" class="army-problem" aria-live="polite"></div>
+      <div class="army-actions">
+        <button type="button" class="ctl" id="btnArmyBack">もどる</button>
+        <button type="button" class="ctl" id="btnArmyAuto">おまかせ</button>
+        <button type="button" class="ctl" id="btnArmyClassic">クラシック（全16体）</button>
+        <button type="button" id="btnArmyOk">この軍団で出陣</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 盤面 -->
   <div id="board-screen" class="screen">
     <div class="hud">
@@ -79,6 +111,11 @@
       <button type="button" class="ctl" id="btnToTitle">タイトルへ</button>
     </div>
     <div id="turn-banner" aria-live="polite">駒を選択 →「● 移動」「⚔ 攻撃」のマスを選択</div>
+    <div id="sp-row">
+      <div class="sp cpu" id="spCpu"></div>
+      <div class="sp player" id="spPlayer"></div>
+    </div>
+    <div id="skill-bar" aria-live="polite"></div>
     <div id="items-left" aria-live="off"></div>
     <div id="notice" aria-live="polite"></div>
     <div id="board-frame">
@@ -88,7 +125,7 @@
     </div>
     <div id="terrain-info" aria-live="polite"></div>
     <div class="legend" id="legend"></div>
-    <div class="step-note">川マスは「スライム」のみ通行できます。森の上の駒は受けるダメージ-1（最低1）、岩場に入ったスライド駒はそこで止まります。戦闘は「攻撃側が先制→生存した防御側のみ反撃→防御側撃破時のみ攻撃側が移動」方式です。盤のどこかに見えない地雷（踏むと2ダメージ）・回復アイテム（HP+2）・シールド（攻撃を1回防ぐ）が隠れています。詳しくは「遊び方」をご覧ください。</div>
+    <div class="step-note">川マスは「スライム」のみ通行できます。森の上の駒は受けるダメージ-1（最低1）、岩場に入ったスライド駒はそこで止まります。戦闘は「攻撃側が先制→生存した防御側のみ反撃→防御側撃破時のみ攻撃側が移動」方式です。盤のどこかに見えない地雷（踏むと2ダメージ）・回復アイテム（HP+2）・シールド（攻撃を1回防ぐ）が隠れています。必殺ゲージが満タンになると、駒を選んで必殺技を使えます。詳しくは「遊び方」をご覧ください。</div>
   </div>
 
   <div id="result-overlay" role="dialog" aria-modal="true" aria-labelledby="resultTitle">
@@ -96,6 +133,7 @@
       <h2 id="resultTitle">決着</h2>
       <div class="desc" id="resultDesc"></div>
       <div class="result-actions">
+        <button type="button" id="btnNextChapter" hidden>次の章へ</button>
         <button type="button" id="btnRestart">もう一度対局する</button>
         <button type="button" id="btnViewBoard">盤面を見る</button>
       </div>
@@ -109,6 +147,8 @@
       <div class="close-row"><button type="button" class="ctl" id="btnRulesClose">閉じる</button></div>
     </div>
   </div>
+
+  <div id="skill-cutin" aria-hidden="true"><div class="band"><span class="who" id="cutinIcon"></span><span class="txt"><small id="cutinSub"></small><b id="cutinName"></b></span></div></div>
 
   <div id="tutorial-overlay" role="dialog" aria-modal="true" aria-labelledby="tutorialTitle">
     <div class="panel">
@@ -124,6 +164,7 @@
 
 <script src="js/rules.js"></script>
 <script src="js/ai.js"></script>
+<script src="js/campaign.js"></script>
 <script src="js/icons.js"></script>
 <script src="js/pixelart.js"></script>
 <script src="js/sound.js"></script>
