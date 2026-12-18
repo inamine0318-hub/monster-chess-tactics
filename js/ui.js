@@ -112,11 +112,12 @@
   let cellEls = null;
 
   let boundBoard = null; // イベント委譲を付けた盤面要素
+  let arrowEl = null;    // 直前の一手の矢印（盤面に重ねる SVG。マスの後ろに1つだけ置く）
 
   function ensureBoard(){
     const board = $('board');
-    // 作成済みのマスが今の盤面要素の中に残っていれば再利用（盤面が作り直された場合は作り直す）
-    if(cellEls && cellEls.length === N*N && cellEls[0].parentNode === board && board.children.length === N*N) return;
+    // 作成済みのマス（と矢印）が今の盤面要素の中に残っていれば再利用（盤面が作り直された場合は作り直す）
+    if(cellEls && cellEls.length === N*N && cellEls[0].parentNode === board && arrowEl && arrowEl.parentNode === board && board.children.length === N*N + 1) return;
     board.innerHTML = '';
     cellEls = [];
     for(let r=0; r<N; r++){
@@ -129,6 +130,13 @@
         cellEls.push(cell);
       }
     }
+    arrowEl = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    arrowEl.setAttribute('class', 'move-arrow');
+    arrowEl.setAttribute('viewBox', '0 0 ' + N + ' ' + N);
+    arrowEl.setAttribute('preserveAspectRatio', 'none');
+    arrowEl.setAttribute('aria-hidden', 'true');
+    arrowEl._key = null;
+    board.appendChild(arrowEl);
     // イベントは盤面にまとめて1つ（マスごとに付け直さない）。同じ盤面要素には二重に付けない
     if(boundBoard === board) return;
     boundBoard = board;
@@ -186,6 +194,8 @@
     const skillOn = !!(selected && ui.skillMode);
     const legal = selected && !skillOn ? R.getLegalMoves(selected, game.pieces, game.terrain) : [];
     const skillTargets = skillOn ? R.getSkillTargets(selected, game) : [];
+    const trail = ui.lastTrail;
+    const trailFresh = !!(trail && trail.freshUntil > Date.now());
     const fx = ui.fx || { movedId:null, attack:null, damagedIds:[], defeatedAt:null, hits:[], mineAt:null, healAt:null };
     const playerCanAct = humanTurn();
     // 手番の表示（台座の発光・待機モーション）は盤面のクラスで切り替える＝手番交代で駒を作り直さない
@@ -262,11 +272,10 @@
           html += '<div class="impact-flash"></div>';
           hasFx = true;
         }
-        const trail = ui.lastTrail;
         if(trail){
           const isFrom = trail.from.row===r && trail.from.col===c;
           const isTo = trail.to.row===r && trail.to.col===c;
-          if(isFrom || isTo) html += '<div class="trail-mark ' + (isTo ? 'to ' : 'from ') + trail.owner + '"></div>';
+          if(isFrom || isTo) html += '<div class="trail-mark ' + (isTo ? 'to ' : 'from ') + trail.owner + (isTo && trailFresh ? ' fresh' : '') + '"></div>';
         }
         fx.hits.filter(h => h.row===r && h.col===c).forEach(h => {
           html += '<div class="dmg-pop' + (h.kind === 'dmg' ? '' : ' ' + h.kind) + '">' + escapeHTML(h.text) + '</div>';
@@ -283,9 +292,38 @@
         if(cell._html !== html){ cell.innerHTML = html; cell._html = html; }
       }
     }
+    renderArrow();
     updateTurnUI();
     updateControls();
     scheduleCpu();
+  }
+
+  // 直前の一手の矢印：動いた駒は元の場所→行き先、その場からの攻撃・必殺技は狙ったマスへ。
+  // 盤面のマス目（N×N）をそのまま座標にした SVG に描く。内容が変わったときだけ描き直す
+  function renderArrow(){
+    const t = ui.lastTrail;
+    const fresh = !!(t && t.freshUntil > Date.now());
+    const target = t && (t.kind === 'move' ? t.to : t.aim);
+    const key = t && target && (t.from.row !== target.row || t.from.col !== target.col)
+      ? [t.from.row, t.from.col, target.row, target.col, t.kind, t.owner].join(',') : '';
+    // 駒を選んでいる間は薄くする（「● 移動」「⚔ 攻撃」の表示のじゃまをしない）
+    const cls = 'move-arrow' + (key ? ' ' + t.owner + ' ' + t.kind + (fresh ? ' fresh' : '') : '') + (ui.selectedId != null ? ' dim' : '');
+    if(arrowEl.getAttribute('class') !== cls) arrowEl.setAttribute('class', cls);
+    if(arrowEl._key === key) return;
+    arrowEl._key = key;
+    if(!key){ arrowEl.innerHTML = ''; return; }
+    const x1 = t.from.col + 0.5, y1 = t.from.row + 0.5, x2 = target.col + 0.5, y2 = target.row + 0.5;
+    const len = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / len, uy = (y2 - y1) / len;
+    // 矢じりの先は行き先マスの縁の少し内側まで（中心まで入れると、下から来たときに相手のHPのハートを隠すため）。
+    // 線は矢じりの根元まで
+    const tipX = x2 - ux * 0.42, tipY = y2 - uy * 0.42;
+    const baseX = tipX - ux * 0.26, baseY = tipY - uy * 0.26;
+    const px = -uy * 0.17, py = ux * 0.17;
+    const sx = x1 + ux * 0.18, sy = y1 + uy * 0.18;
+    const f = (v) => v.toFixed(3);
+    arrowEl.innerHTML =
+      '<line class="shaft" x1="' + f(sx) + '" y1="' + f(sy) + '" x2="' + f(baseX) + '" y2="' + f(baseY) + '"/>'
+      + '<polygon class="head" points="' + f(tipX) + ',' + f(tipY) + ' ' + f(baseX + px) + ',' + f(baseY + py) + ' ' + f(baseX - px) + ',' + f(baseY - py) + '"/>';
   }
 
   function updateTurnUI(){
@@ -540,7 +578,16 @@
     if(!ev) return; // 使えない必殺技（起きないはず）
     ui.selectedId = null;
     ui.skillMode = false;
-    ui.lastTrail = { from:ev.from, to:ev.end || ev.to, owner:ev.owner };
+    // 直前の一手の跡と矢印。aim は狙ったマス（攻撃してその場に残ったときや必殺技は、矢印をそこへ向ける。
+    // ただし急降下のように使った駒が動く必殺技は、ワープなどで動いた後の着地点へ向ける）。
+    // freshUntil：CPU の手は指した直後の少しの間だけ行き先を強く光らせる（2人対戦では両方とも人なので出さない）。
+    // 時間で区切るのは、その後にマスが描き直されても光る演出が何度も再生し直されないようにするため
+    const dived = !!(ev.skill && ev.skill.dive);
+    ui.lastTrail = {
+      from:ev.from, to:ev.end || ev.to, aim: dived ? (ev.end || ev.to) : ev.to, owner:ev.owner,
+      kind: ev.skill ? 'skill' : (ev.attack && !ev.attackerMoved) ? 'attack' : 'move',
+      freshUntil: (ev.owner === 'cpu' && !isPvp()) ? Date.now() + 1700 : 0,
+    };
     ui.fx = fxFromEvent(ev);
     ui.fxSerial += 1;
     window.Sound.play(soundFor(ev));

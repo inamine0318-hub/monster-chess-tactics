@@ -1113,3 +1113,25 @@ button:focus-visible{ outline:2px solid #fff; outline-offset:2px; }
   box-shadow:0 10px 24px rgba(0,0,0,.6);
 }
 #game-menu .ctl{ margin:0; width:100%; text-align:left; font-size:13px; padding:9px 14px; }
+
+/* ==== 直前の一手の矢印（盤面に重ねる。クリックは下のマスへ通す） ==== */
+.move-arrow{
+  position:absolute; inset:0; width:100%; height:100%; z-index:3; pointer-events:none;
+  overflow:visible; transition:opacity .25s ease;
+}
+.move-arrow .shaft{ stroke:var(--arrow); stroke-width:.11; stroke-linecap:round; }
+.move-arrow .head{ fill:var(--arrow); }
+.move-arrow.cpu{ --arrow:rgba(255,107,107,.88); }
+.move-arrow.player{ --arrow:rgba(46,196,182,.88); }
+.move-arrow.attack .shaft, .move-arrow.skill .shaft{ stroke-dasharray:.16 .12; } /* その場からの攻撃・必殺技は点線 */
+.move-arrow.skill{ --arrow:rgba(255,215,90,.9); }
+.move-arrow.fresh{ animation:arrowIn .45s ease-out; }
+.move-arrow.dim{ opacity:.25; }
+@keyframes arrowIn{ 0%{ opacity:0; } 100%{ opacity:1; } }
+/* CPU が指した直後は、行き先のマスをしばらく強く光らせる */
+.trail-mark.to.fresh{ animation:freshPulse 1.6s ease-out; }
+@keyframes freshPulse{
+  0%,40%{ box-shadow:inset 0 0 0 3px var(--trail), inset 0 0 22px var(--trail), 0 0 0 2px var(--trail); opacity:1; }
+  100%{ box-shadow:inset 0 0 0 2px var(--trail), inset 0 0 12px var(--trail); opacity:.75; }
+}
+@media (prefers-reduced-motion: reduce){ .move-arrow.fresh, .trail-mark.to.fresh{ animation:none; } }
