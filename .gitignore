@@ -1,2 +1,5 @@
 # Codex 自動監査ログ（ローカル専用。監査対象からも外す）
 codex-audit-log.md
+
+# 開発用の部品（npm install で入る。公開には不要）
+node_modules/

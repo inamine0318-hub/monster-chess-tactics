@@ -3,6 +3,10 @@
   "private": true,
   "description": "モンスターチェス タクティクス（仮）— ブラウザで遊ぶ 6x6 のタクティクス将棋/チェス風ゲーム",
   "scripts": {
-    "test": "node --test \"tests/*.test.js\""
+    "test": "node --test \"tests/*.test.js\"",
+    "test:ui": "node --test --test-concurrency=1 \"tests/ui/*.uitest.js\""
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1"
   }
 }
