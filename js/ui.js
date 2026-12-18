@@ -517,9 +517,11 @@
     return 'move';
   }
 
-  // 手番の側に動かせる駒がなければパス（両陣営とも動けなければ rules.js が引き分けにする）
+  // 手番の側に動かせる駒がなく、使える必殺技もなければパス（両陣営とも動けなければ rules.js が引き分けにする）
+  // （CPU の読み＝ai.js の allMoves も必殺技を手に数えるので、それと揃える）
+  const canUseSkill = () => R.skillReady(game, game.turn) && game.pieces.some(p => p.owner === game.turn && R.getSkillTargets(p, game).length > 0);
   function resolveAutoPass(){
-    for(let i=0; i<2 && !game.gameOver && !R.hasAnyLegalMove(game.pieces, game.turn, game.terrain); i++){
+    for(let i=0; i<2 && !game.gameOver && !R.hasAnyLegalMove(game.pieces, game.turn, game.terrain) && !canUseSkill(); i++){
       const who = game.turn;
       R.passTurn(game);
       ui.notice = (isPvp() ? teamName(who) : who === 'player' ? 'あなた' : 'CPU') + 'は動かせる駒がないため、手番をパスしました';
@@ -829,6 +831,7 @@
       +   '<li>やさしい：先を少し読むが、ときどき悪い手を選ぶ。</li>'
       +   '<li>ふつう：自分の手と相手の応手まで読む。</li>'
       +   '<li>つよい：さらに1手先まで読む。</li>'
+      +   '<li>どの強さでも、CPU は相手の王を狙って駒を寄せてきます（自分の王の守りも考えます）。</li>'
       + '</ul>';
   }
   let rulesReturnFocus = null;

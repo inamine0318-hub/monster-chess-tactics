@@ -89,3 +89,12 @@ test('地雷・回復・シールドアイテムの位置は CPU の判断に使
     assert.equal(g.mines.length, 1); // 考えるだけで実際の地雷は消えない
   }
 });
+
+test('攻め：ほかの条件が同じなら、駒が相手の王に近いほど評価が高い（王を狙って攻める）', () => {
+  const far  = gameWith([['KING','cpu',0,0], ['ROOK','cpu',1,7], ['KING','player',7,7]]);
+  const near = gameWith([['KING','cpu',0,0], ['ROOK','cpu',5,7], ['KING','player',7,7]]);
+  // 中央寄りの加点が同じになるよう、どちらも端の列に置いている
+  assert.ok(AI.evaluate(near, 'cpu') > AI.evaluate(far, 'cpu'));
+  // 相手の駒が自分の王に迫ると、相手から見て有利＝自分から見て不利
+  assert.ok(AI.evaluate(near, 'player') < AI.evaluate(far, 'player'));
+});

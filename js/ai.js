@@ -14,10 +14,16 @@
   };
 
   // 盤面評価（side から見た点数。大きいほど side が有利）
+  // 【社長指示：CPU が王を狙って攻めるように・重みは仮】駒が相手の王に近いほど加点（攻撃力が高い駒ほど大きく）。
+  // 両陣営に同じ式を使うので、相手の駒が自分の王に迫るとそのぶん減点になる（王の守りも考える）
+  const AGGRESSION = 0.12;
+
   function evaluate(g, side){
     const last = R.BOARD_SIZE - 1;
     const mid = last / 2;
     let score = 0;
+    const kings = {};
+    for(const p of g.pieces) if(p.type === 'KING') kings[p.owner] = p;
     for(const p of g.pieces){
       const def = R.PIECE_TYPES[p.type];
       let v;
@@ -31,6 +37,11 @@
         if(p.type === 'PAWN'){
           const advanced = p.owner === 'player' ? (last - 1) - p.row : p.row - 1;
           v += 0.25 * advanced;
+        }
+        const ek = kings[R.other(p.owner)];
+        if(ek){
+          const d = Math.max(Math.abs(p.row - ek.row), Math.abs(p.col - ek.col));
+          v += AGGRESSION * (last - d) * def.atk;
         }
       }
       score += p.owner === side ? v : -v;
