@@ -579,3 +579,33 @@ test('地雷で動いた駒が倒れても、手番は正しく相手に移り�
   assert.equal(g.gameOver, false);
   assert.equal(g.pieces.find(p => p.id === 1).hp, 2); // 泉の上の戦士は手番の終わりに回復している
 });
+
+test('格闘家の押し出し：相手が生き残れば攻撃した向きに1マス押し出す。押し先がふさがっていれば押さない', () => {
+  const g = gameWith([['FIGHTER','player',6,6], ['ROOK','cpu',5,6], ['KING','player',7,0], ['KING','cpu',0,0]]);
+  const ev = R.applyMove(g, 0, 5, 6);
+  assert.equal(ev.dmgToDefender, 2);
+  assert.deepEqual(ev.push.to, { row:4, col:6 });
+  assert.deepEqual([g.pieces[1].row, g.pieces[1].col], [4, 6]);
+  assert.deepEqual([g.pieces[0].row, g.pieces[0].col], [6, 6]); // 格闘家はその場
+  const g2 = gameWith([['FIGHTER','player',6,6], ['ROOK','cpu',5,6], ['PAWN','cpu',4,6], ['KING','player',7,0], ['KING','cpu',0,0]]);
+  assert.equal(R.applyMove(g2, 0, 5, 6).push, null);
+});
+
+test('格闘家の押し出し：押し出された駒も溶岩のダメージを受ける。沼なら次の自分の手番に動けない', () => {
+  // 火山の要塞：(3,0)溶岩・(3,1)草地・(3,2)岩場。岩場の格闘家が左の戦士(HP3)を攻撃 → HP1 → 溶岩へ押し出されて倒れる
+  const g = stage('fortress', [['FIGHTER','player',3,2], ['ROOK','cpu',3,1], ['KING','player',7,7], ['KING','cpu',0,7]]);
+  const ev = R.applyMove(g, 0, 3, 1);
+  assert.deepEqual(ev.push.to, { row:3, col:0 });
+  assert.equal(ev.push.lava.killed, true);
+  assert.equal(g.pieces.find(p => p.id === 1), undefined);
+  assert.equal(ev.defeated.id, 1);
+  // 湿地の森：(2,1)沼・(2,2)草地・(2,3)森。草地の戦士を左の沼へ押し出す
+  const g2 = stage('marsh', [['FIGHTER','player',2,3], ['ROOK','cpu',2,2], ['KING','player',7,7], ['KING','cpu',0,7]]);
+  const ev2 = R.applyMove(g2, 0, 2, 2);
+  assert.ok(ev2.push.stuck);
+  const pushed = g2.pieces.find(p => p.id === 1);
+  assert.deepEqual(R.getLegalMoves(pushed, g2.pieces, g2.terrain), []); // CPUの次の手番は動けない
+  R.applyMove(g2, 3, 0, 6);  // CPUはほかの駒を動かす
+  R.applyMove(g2, 2, 7, 6);
+  assert.ok(R.getLegalMoves(pushed, g2.pieces, g2.terrain).length > 0); // その次からは動ける
+});

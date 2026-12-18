@@ -29,6 +29,13 @@
       <span class="gem tl"></span><span class="gem tr"></span><span class="gem bl"></span><span class="gem br"></span>
       <h1>モンスターチェス タクティクス</h1>
       <div class="sub">(仮称 / プロトタイプ)</div>
+      <div class="mode" role="group" aria-label="対戦の形式">
+        <span class="label">対戦の形式</span>
+        <div class="opts">
+          <button type="button" data-mode="cpu">CPU と対戦</button>
+          <button type="button" data-mode="pvp">2人で対戦</button>
+        </div>
+      </div>
       <div class="difficulty" role="group" aria-label="CPUの強さ">
         <span class="label">CPU の強さ</span>
         <div class="opts">
@@ -40,10 +47,11 @@
       <div class="title-actions">
         <button type="button" id="btnBoard">対局を始める</button>
         <button type="button" id="btnRulesTitle">遊び方</button>
+        <button type="button" id="btnTutorialTitle">はじめての方へ</button>
         <button type="button" id="btnBgmTitle" aria-pressed="true">♪ BGM</button>
       </div>
     </div>
-    <div class="note">CPU陣営は自動で着手します。あなた（プレイヤー陣営）は駒をクリック（またはキーボード）で操作してください。</div>
+    <div class="note" id="titleNote">CPU陣営は自動で着手します。あなた（プレイヤー陣営）は駒をクリック（またはキーボード）で操作してください。</div>
   </div>
 
   <!-- ステージ選択 -->
@@ -71,6 +79,7 @@
       <button type="button" class="ctl" id="btnToTitle">タイトルへ</button>
     </div>
     <div id="turn-banner" aria-live="polite">駒を選択 →「● 移動」「⚔ 攻撃」のマスを選択</div>
+    <div id="items-left" aria-live="off"></div>
     <div id="notice" aria-live="polite"></div>
     <div id="board-frame">
       <span class="corner-gem tl"></span><span class="corner-gem tr"></span>
@@ -98,6 +107,18 @@
       <h2 id="rulesTitle">遊び方</h2>
       <div id="rulesBody"></div>
       <div class="close-row"><button type="button" class="ctl" id="btnRulesClose">閉じる</button></div>
+    </div>
+  </div>
+
+  <div id="tutorial-overlay" role="dialog" aria-modal="true" aria-labelledby="tutorialTitle">
+    <div class="panel">
+      <h2 id="tutorialTitle">はじめての方へ</h2>
+      <div id="tutorialBody"></div>
+      <div class="close-row">
+        <button type="button" class="ctl" id="btnTutorialSkip">とばす</button>
+        <button type="button" class="ctl" id="btnTutorialPrev">戻る</button>
+        <button type="button" class="ctl" id="btnTutorialNext">次へ</button>
+      </div>
     </div>
   </div>
 

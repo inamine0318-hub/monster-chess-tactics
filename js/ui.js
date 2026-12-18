@@ -4,6 +4,9 @@
   const R = window.Rules;
   const N = R.BOARD_SIZE;
   const LEVEL_KEY = 'mct.level';
+  const MODE_KEY = 'mct.mode';        // 'cpu'＝CPU対戦／'pvp'＝2人対戦（1台を交代で使う）
+  const WINS_KEY = 'mct.wins';        // ステージ別の勝利記録 { ステージ: { easy:true, ... } }
+  const TUTORIAL_KEY = 'mct.tutorialSeen';
 
   let game = null; // ルール上の対局状態（rules.js の createGame）
   // 表示・操作だけに使う状態（勝敗やHPには影響しない）
@@ -19,8 +22,31 @@
     notice:'',
     fxSerial:0,         // 演出の通し番号（同じ見た目の演出でも再生し直すため）
     stage:'random',     // ステージ選択画面で選んだステージ（'random' ならランダム）
+    mode:'cpu',         // 'cpu'＝CPU対戦／'pvp'＝2人対戦
   };
   try { const lv = localStorage.getItem(LEVEL_KEY); if(window.AI.LEVELS[lv]) ui.level = lv; } catch (e) {}
+  try { if(localStorage.getItem(MODE_KEY) === 'pvp') ui.mode = 'pvp'; } catch (e) {}
+  const isPvp = () => ui.mode === 'pvp';
+  // 人が操作する手番か（CPU対戦ならプレイヤー側だけ、2人対戦なら両方）
+  const humanTurn = () => game && !game.gameOver && (isPvp() || game.turn === 'player');
+
+  // ステージ別の勝利記録（CPU対戦で勝ったときだけ。端末に保存）
+  function loadWins(){ try { return JSON.parse(localStorage.getItem(WINS_KEY)) || {}; } catch (e) { return {}; } }
+  function saveWin(field, level){
+    const w = loadWins();
+    w[field] = Object.assign({}, w[field], { [level]: true });
+    try { localStorage.setItem(WINS_KEY, JSON.stringify(w)); } catch (e) {}
+  }
+
+  // ステージ選択のカードに添える「気をつけること」（表示のみ）
+  const STAGE_TIPS = {
+    canyon:'橋をふさがれると前に出られない。川を渡れるスライムで道を開こう',
+    fortress:'溶岩の上で止まらないように。城壁の内側の森は守りに強い',
+    ruins:'魔法陣で一気に敵陣へ。出口に駒を置いて相手のワープをふさげる',
+    ice:'氷の上では1マス余分に進む。滑った先を計算してから動こう',
+    marsh:'沼で止まると1手休み。格闘家で相手を沼に押し込める',
+    temple:'泉の上で手番を終えると回復。泉の取り合いが勝負の分かれ目',
+  };
 
   const $ = (id) => document.getElementById(id);
   // HTML 文字列に埋め込む動的な文字のエスケープ
@@ -46,7 +72,15 @@
     return '<div class="hp-plate' + (st.crit ? ' crit' : '') + '" style="--plate:' + st.color + '" aria-hidden="true">' + hearts + '</div>';
   }
 
-  function sideName(owner){ return owner === 'player' ? '自軍' : 'CPU'; }
+  function sideName(owner){
+    if(isPvp()) return owner === 'player' ? '青軍' : '赤軍';
+    return owner === 'player' ? '自軍' : 'CPU';
+  }
+  // 手番表示などに使う陣営名
+  function teamName(owner){
+    if(isPvp()) return owner === 'player' ? '青陣営（1P）' : '赤陣営（2P）';
+    return owner === 'player' ? 'プレイヤー陣営' : 'CPU陣営';
+  }
 
   // ---- 盤面の描画 ----
   // マスの要素は最初に1回だけ作って使い回し、中身（HTML）が変わったマスだけ書き換える。
@@ -127,9 +161,9 @@
     const selected = game.pieces.find(p => p.id === ui.selectedId) || null;
     const legal = selected ? R.getLegalMoves(selected, game.pieces, game.terrain) : [];
     const fx = ui.fx || { movedId:null, attack:null, damagedIds:[], defeatedAt:null, hits:[], mineAt:null, healAt:null };
-    const playerCanAct = game.turn === 'player' && !game.gameOver;
+    const playerCanAct = humanTurn();
     // 手番の表示（台座の発光・待機モーション）は盤面のクラスで切り替える＝手番交代で駒を作り直さない
-    board.classList.toggle('turn-player', playerCanAct);
+    board.classList.toggle('turn-player', game.turn === 'player' && !game.gameOver);
     board.classList.toggle('turn-cpu', game.turn === 'cpu' && !game.gameOver);
     // フィールドごとの色合い（見た目だけ）：盤の枠に field-◯◯ クラスを付ける
     const frame = $('board-frame');
@@ -173,7 +207,7 @@
           html += pieceHTML(p, fx);
           if(p.id===fx.movedId || fx.damagedIds.includes(p.id) || (fx.attack && fx.attack.attackerId===p.id)) hasFx = true;
           if(p.id === ui.selectedId){ cls += ' selected-cell'; aria += '、選択中'; }
-          if(p.owner === 'player' && playerCanAct) cls += ' selectable';
+          if(p.owner === game.turn && playerCanAct) cls += ' selectable';
         } else if(fx.defeatedAt && fx.defeatedAt.row===r && fx.defeatedAt.col===c){
           html += DEFEAT_FX;
           hasFx = true;
@@ -220,16 +254,19 @@
     const playing = !game.gameOver;
     $('tagCpu').classList.toggle('active', game.turn==='cpu' && playing);
     $('tagPlayer').classList.toggle('active', game.turn==='player' && playing);
-    $('tagCpu').textContent = 'CPU陣営・残り' + game.pieces.filter(p => p.owner==='cpu').length;
-    $('tagPlayer').textContent = 'プレイヤー陣営・残り' + game.pieces.filter(p => p.owner==='player').length;
+    $('tagCpu').textContent = teamName('cpu') + '・残り' + game.pieces.filter(p => p.owner==='cpu').length;
+    $('tagPlayer').textContent = teamName('player') + '・残り' + game.pieces.filter(p => p.owner==='player').length;
     const turnNo = Math.min(R.MAX_TURNS_PER_SIDE, Math.floor(game.ply / 2) + 1);
-    $('hudCenter').textContent = R.FIELDS[game.field] ? R.FIELDS[game.field].label + '・ターン ' + turnNo + ' / ' + R.MAX_TURNS_PER_SIDE + '・' + window.AI.LEVELS[ui.level].label
-      : 'ターン ' + turnNo + ' / ' + R.MAX_TURNS_PER_SIDE + '・' + window.AI.LEVELS[ui.level].label;
+    const modeLabel = isPvp() ? '2人対戦' : window.AI.LEVELS[ui.level].label;
+    $('hudCenter').textContent = (R.FIELDS[game.field] ? R.FIELDS[game.field].label + '・' : '') + 'ターン ' + turnNo + ' / ' + R.MAX_TURNS_PER_SIDE + '・' + modeLabel;
+    // 隠しアイテムの残り数（場所は見せない）
+    $('items-left').textContent = '隠しアイテム残り：💣 地雷 ' + (game.mines || []).length + '・💗 回復 ' + (game.heals || []).length + '・🛡 シールド ' + (game.shields || []).length;
 
     const banner = $('turn-banner');
     banner.classList.toggle('side-player', game.turn==='player' && playing);
     banner.classList.toggle('side-cpu', game.turn==='cpu' && playing);
     banner.classList.toggle('side-over', !playing);
+    banner.classList.toggle('pvp', isPvp()); // 2人対戦では「考えています...」の点滅を出さない
     const announceKey = playing ? game.turn : 'over';
     if(announceKey !== ui.lastAnnouncedTurn){
       ui.lastAnnouncedTurn = announceKey;
@@ -240,7 +277,7 @@
     $('notice').textContent = ui.notice;
 
     if(!playing){ banner.textContent = '対局終了：' + resultText().title; return; }
-    if(game.turn === 'cpu'){
+    if(game.turn === 'cpu' && !isPvp()){
       banner.textContent = 'CPU陣営の手番：考えています'; // 末尾の「...」は CSS で点滅表示
       return;
     }
@@ -252,7 +289,7 @@
         : '選択中：'+def.label+'（HP'+sel.hp+'/'+def.hp+'・ATK'+def.atk+'・'+def.moveText+'）';
       return;
     }
-    banner.textContent = 'プレイヤー陣営の手番：動かす駒を選んでください';
+    banner.textContent = teamName(game.turn) + 'の手番：動かす駒を選んでください';
   }
 
   function updateControls(){
@@ -356,20 +393,40 @@
     }
     if(ev.stuck) fx.hits.push({ row:ev.stuck.row, col:ev.stuck.col, text:'はまった！', kind:'dmg' });
     for(const sp of ev.springs || []) fx.hits.push({ row:sp.row, col:sp.col, text:'泉 +' + sp.amount, kind:'heal' });
+    // 格闘家の押し出し：押し出された駒の行き先の出来事
+    if(ev.push){
+      const pu = ev.push, at = pu.to;
+      fx.hits.push({ row:at.row, col:at.col, text:'押し出し！', kind:'block' });
+      const end = pu.warp ? pu.warp.to : pu.slide ? pu.slide.to : at;
+      if(pu.mine) fx.mineAt = { row:pu.mine.row, col:pu.mine.col };
+      if((pu.mine && pu.mine.killed) || (pu.lava && pu.lava.killed)){
+        fx.defeatedAt = { row:end.row, col:end.col };
+        fx.hits.push({ row:end.row, col:end.col, text:(pu.lava && pu.lava.killed ? '溶岩！' : '地雷！') + '撃破', kind:'ko' });
+      } else {
+        if(pu.lava && !pu.lava.blocked) fx.hits.push({ row:end.row, col:end.col, text:'溶岩 -' + pu.lava.damage, kind:'dmg' });
+        if(pu.mine) fx.hits.push({ row:end.row, col:end.col, text:'地雷！ -' + pu.mine.damage, kind:'dmg' });
+        if(pu.stuck) fx.hits.push({ row:end.row, col:end.col, text:'はまった！', kind:'dmg' });
+        if(pu.warp) fx.hits.push({ row:end.row, col:end.col, text:'ワープ！', kind:'promo' });
+      }
+    }
     if(ev.promoted){ const at = ev.end || ev.to; fx.hits.push({ row:at.row, col:at.col, text:'進化！', kind:'promo' }); }
     return fx;
   }
 
   function soundFor(ev){
     if(ev.mine) return 'mine';
-    if(ev.lava && !ev.lava.blocked) return 'mine';
-    if(ev.warp) return 'shield';
+    if(ev.push && (ev.push.mine || (ev.push.lava && ev.push.lava.killed))) return 'mine';
+    if(ev.lava && !ev.lava.blocked) return 'lava';
+    if(ev.warp) return 'warp';
     if(ev.heal) return 'heal';
     if(ev.shieldGot) return 'shield';
     if(ev.defenderBlocked || ev.attackerBlocked) return 'block';
     if(ev.promoted) return 'promote';
     if(ev.defeated) return 'ko';
-    if(ev.springs && ev.springs.length && !ev.attack) return 'heal';
+    if(ev.push) return 'push';
+    if(ev.stuck) return 'stuck';
+    if(ev.slide) return 'slide';
+    if(ev.springs && ev.springs.length && !ev.attack) return 'spring';
     if(ev.attack) return 'attack';
     return 'move';
   }
@@ -379,13 +436,13 @@
     for(let i=0; i<2 && !game.gameOver && !R.hasAnyLegalMove(game.pieces, game.turn, game.terrain); i++){
       const who = game.turn;
       R.passTurn(game);
-      ui.notice = (who === 'player' ? 'あなた' : 'CPU') + 'は動かせる駒がないため、手番をパスしました';
+      ui.notice = (isPvp() ? teamName(who) : who === 'player' ? 'あなた' : 'CPU') + 'は動かせる駒がないため、手番をパスしました';
       window.Sound.play('pass');
     }
   }
 
   function commitMove(pieceId, row, col){
-    if(game.turn === 'player') ui.notice = ''; // お知らせ（地雷など）はプレイヤーが次に指すまで残す
+    if(game.turn === 'player' || isPvp()) ui.notice = ''; // お知らせ（地雷など）は人が次に指すまで残す
     const oldRect = capturePieceRect(pieceId);
     const ev = R.applyMove(game, pieceId, row, col);
     ui.selectedId = null;
@@ -394,7 +451,7 @@
     ui.fxSerial += 1;
     window.Sound.play(soundFor(ev));
     // 隠し仕掛けが発動したら、それより前には戻せない（試しに踏んで場所を探れないように）
-    const who = ev.owner === 'player' ? 'あなた' : 'CPU';
+    const who = isPvp() ? teamName(ev.owner) : (ev.owner === 'player' ? 'あなた' : 'CPU');
     if(ev.mine){
       ui.history = [];
       ui.notice = who + 'の駒が地雷を踏みました！（爆発より前には戻せません）';
@@ -412,6 +469,12 @@
       ui.notice = who + 'の駒が氷ですべりました！';
     } else if(ev.stuck){
       ui.notice = who + 'の駒が沼にはまりました！（次の手番は動けません）';
+    } else if(ev.push){
+      const pu = ev.push;
+      ui.notice = who + 'の格闘家が相手を押し出しました！'
+        + (pu.lava ? (pu.lava.killed ? '（溶岩で撃破）' : pu.lava.blocked ? '（溶岩をシールドで防いだ）' : '（溶岩で' + pu.lava.damage + 'ダメージ）') : '')
+        + (pu.mine ? '（隠し地雷が爆発）' : '') + (pu.stuck ? '（沼にはまった）' : '') + (pu.warp ? '（ワープした）' : '') + (pu.slide ? '（氷ですべった）' : '');
+      if(pu.mine || pu.heal || pu.shieldGot) ui.history = [];
     }
     resolveAutoPass();
     renderBoard();
@@ -422,14 +485,14 @@
 
   // ---- CPU ----
   function scheduleCpu(){
-    if(game.turn !== 'cpu' || game.gameOver || ui.cpuTimer) return;
+    if(isPvp() || game.turn !== 'cpu' || game.gameOver || ui.cpuTimer) return;
     ui.cpuTimer = setTimeout(() => { ui.cpuTimer = null; cpuTakeTurn(); }, 650);
   }
   function cancelCpu(){
     if(ui.cpuTimer){ clearTimeout(ui.cpuTimer); ui.cpuTimer = null; }
   }
   function cpuTakeTurn(){
-    if(!game || game.gameOver || game.turn !== 'cpu') return;
+    if(!game || game.gameOver || game.turn !== 'cpu' || isPvp()) return;
     const move = window.AI.chooseMove(game, ui.level);
     if(!move){ resolveAutoPass(); renderBoard(); if(game.gameOver) onGameOver(); return; }
     commitMove(move.pieceId, move.row, move.col);
@@ -446,14 +509,22 @@
     }
     const key = R.terrainOf(game)[r][c];
     el.classList.toggle('has-effect', key !== 'grass');
-    el.innerHTML = '<span class="ti-icon">'+TERRAIN_ICONS[key]+'</span><span><b>'+R.TERRAIN_LABEL[key]+'</b>：'+R.TERRAIN_EFFECT[key]+'</span>';
+    let html = '<span class="ti-icon">'+TERRAIN_ICONS[key]+'</span><span><b>'+R.TERRAIN_LABEL[key]+'</b>：'+R.TERRAIN_EFFECT[key]+'</span>';
+    // そのマスに駒がいれば、駒の能力も出す（敵の駒も確認できる）
+    const p = R.pieceAt(game.pieces, r, c);
+    if(p){
+      const def = R.PIECE_TYPES[p.type];
+      html += '<span class="ti-piece"><b>' + sideName(p.owner) + 'の' + def.label + '</b>（HP' + p.hp + '/' + def.hp + '・ATK' + def.atk + '）：' + def.moveText
+        + (p.shield ? '・シールドあり' : '') + (p.stuck > 0 ? '・沼にはまって次の手番は動けない' : '') + '</span>';
+    }
+    el.innerHTML = html;
   }
 
   function onCellClick(r, c){
     if(!game || game.gameOver) return;
     ui.focus = { row:r, col:c };
     showTerrainInfo(r, c); // 表示のみ。CPU の手番中でも地形は確認できる
-    if(game.turn !== 'player') return;
+    if(!humanTurn()) return;
     const clicked = R.pieceAt(game.pieces, r, c);
     const selected = game.pieces.find(p => p.id === ui.selectedId) || null;
 
@@ -520,6 +591,10 @@
 
   // ---- 結果 ----
   function resultText(){
+    if(isPvp() && game.winner){
+      const loser = game.winner === 'player' ? 'cpu' : 'player';
+      return { title:teamName(game.winner) + 'の勝利！', desc:teamName(loser) + 'の古代ロボット（王）を撃破しました。' };
+    }
     if(game.winner === 'player'){
       return { title:'プレイヤー陣営の勝利！', desc:'CPUの古代ロボット（王）を撃破しました。' };
     }
@@ -536,7 +611,9 @@
     cancelCpu();
     const winner = game.winner;
     window.Bgm.stop();
-    window.Sound.play(winner === 'player' ? 'win' : winner === 'cpu' ? 'lose' : 'draw');
+    window.Sound.play(winner === null ? 'draw' : (winner === 'player' || isPvp()) ? 'win' : 'lose');
+    // CPU対戦で勝ったら、ステージ別の勝利記録に残す
+    if(!isPvp() && winner === 'player'){ saveWin(game.field, ui.level); renderStageSelect(); }
     const t = resultText();
     $('resultTitle').textContent = t.title;
     $('resultDesc').textContent = t.desc;
@@ -562,6 +639,7 @@
       +   '<li>自分の駒を選ぶ →「● 移動」「⚔ 攻撃」のマスを選ぶ。</li>'
       +   '<li>キーボード：矢印キーでマスを移動、Enter / スペースで決定、Esc で選択解除。</li>'
       +   '<li>「↶ 1手戻す」で、自分の直前の一手（とそれに対するCPUの手）を取り消せます。</li>'
+      +   '<li>マスを選ぶと、盤の下にそのマスの地形と、いる駒の能力が出ます（相手の駒も確認できます）。</li>'
       + '</ul>'
       + '<h3>戦闘</h3><ul>'
       +   '<li>攻撃側が先に攻撃し、生き残った防御側だけが反撃します。</li>'
@@ -592,6 +670,13 @@
       +   '<li>対局ごとにランダムな場所に、各陣営のエリアに'+R.SHIELDS_PER_HALF+'個ずつ隠れています。見た目では分からず、CPU にも分かりません。</li>'
       +   '<li>拾った駒には盾のマークが付き、次に敵駒から受けるダメージ（攻撃・反撃）を1回だけ防ぎます。防ぐとマークは消えます。地雷は防げません。重ねて持つことはできません。</li>'
       + '</ul>'
+      + '<h3>格闘家の押し出し <span class="tentative">（仮ルール）</span></h3><ul>'
+      +   '<li>格闘家が攻撃して相手が生き残ると（反撃のあとも格闘家が生きていれば）、相手を攻撃した向きに1マス押し出します。</li>'
+      +   '<li>押し先が盤の外・駒がいる・相手が入れない川のときは押し出しません。押し出された駒も、溶岩・沼・氷・ワープ・隠しアイテムの効果を受けます。</li>'
+      + '</ul>'
+      + '<h3>2人対戦</h3><ul>'
+      +   '<li>タイトル画面で「2人対戦」を選ぶと、1台の端末を交代で使って、青陣営（1P・下側）と赤陣営（2P・上側）で対戦できます。「1手戻す」は直前の1手を取り消します。</li>'
+      + '</ul>'
       + '<h3>CPU の強さ</h3><ul>'
       +   '<li>やさしい：先を少し読むが、ときどき悪い手を選ぶ。</li>'
       +   '<li>ふつう：自分の手と相手の応手まで読む。</li>'
@@ -618,6 +703,14 @@
       ).join('');
   }
 
+  function renderMode(){
+    document.querySelectorAll('#title .mode button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === ui.mode)));
+    $('title').classList.toggle('mode-pvp', isPvp()); // 2人対戦では CPU の強さを隠す
+    $('titleNote').textContent = isPvp()
+      ? '1台を交代で使います。青陣営（1P・下側）が先手、赤陣営（2P・上側）が後手です。駒をクリック（またはキーボード）で操作してください。'
+      : 'CPU陣営は自動で着手します。あなた（プレイヤー陣営）は駒をクリック（またはキーボード）で操作してください。';
+  }
+
   function renderDifficulty(){
     document.querySelectorAll('#title .difficulty button').forEach(b => {
       b.setAttribute('aria-pressed', String(b.dataset.level === ui.level));
@@ -629,10 +722,18 @@
   function renderStageSelect(){
     const map = (terrain) => '<div class="stage-map" aria-hidden="true">'
       + terrain.map(row => row.map(t => '<i class="terrain-' + t + '"></i>').join('')).join('') + '</div>';
+    const wins = loadWins();
+    const medals = (key) => {
+      const w = wins[key] || {};
+      const got = ['easy', 'normal', 'hard'].filter(lv => w[lv]);
+      if(!got.length) return '';
+      return '<span class="stage-medals" title="CPUに勝った強さ">' + got.map(lv => '<i class="medal ' + lv + '">🏆 ' + window.AI.LEVELS[lv].label + '</i>').join('') + '</span>';
+    };
     const card = (key, label, text, terrain) =>
       '<button type="button" class="stage-card field-' + key + '" data-stage="' + key + '">'
       + (terrain ? map(terrain) : '<div class="stage-map random" aria-hidden="true">？</div>')
-      + '<b>' + label + '</b><span>' + text + '</span></button>';
+      + '<b>' + label + '</b>' + medals(key) + '<span>' + text + '</span>'
+      + (STAGE_TIPS[key] ? '<span class="stage-tip">💡 ' + STAGE_TIPS[key] + '</span>' : '') + '</button>';
     $('stageList').innerHTML = R.FIELD_KEYS.map(k => card(k, R.FIELDS[k].label, R.FIELDS[k].text, R.FIELDS[k].map)).join('')
       + card('random', 'ランダム', '6つのステージから、毎回ランダムに選ばれる', null);
   }
@@ -646,7 +747,7 @@
     cancelCpu();
     game = R.createGame(null, ui.stage === 'random' ? undefined : ui.stage);
     ui.selectedId = null; ui.history = []; ui.lastTrail = null; ui.fx = null;
-    ui.notice = 'ステージ：' + R.FIELDS[game.field].label + '（' + R.FIELDS[game.field].text + '）';
+    ui.notice = 'ステージ：' + R.FIELDS[game.field].label + '（' + R.FIELDS[game.field].text + '）' + (STAGE_TIPS[game.field] ? ' 💡' + STAGE_TIPS[game.field] : '');
     ui.lastAnnouncedTurn = null; ui.focus = { row:N-1, col:4 };
     $('result-overlay').classList.remove('active');
     showTerrainInfo(null);
@@ -654,6 +755,36 @@
     showScreen('board-screen');
     window.Sound.warmUp();
     window.Bgm.play('battle');
+    // 初めての対局では、遊び方の案内を出す
+    let seen = false;
+    try { seen = localStorage.getItem(TUTORIAL_KEY) === '1'; } catch (e) {}
+    if(!seen) openTutorial();
+  }
+
+  // ---- はじめての方への案内（数ページの紙芝居） ----
+  const TUTORIAL = [
+    { t:'勝利条件', b:'相手の<b>古代ロボット（王・王冠の駒）</b>を倒せば勝ち。自分の王を守りながら攻めよう。' },
+    { t:'動かし方', b:'自分の駒を選ぶと、動けるマスに「<b>● 移動</b>」、攻撃できる敵に「<b>⚔ 攻撃 -N</b>」が出ます。そのマスを選べば着手。<br>マスを選ぶと、盤の下に地形と駒の能力が出ます（相手の駒も確認できます）。' },
+    { t:'戦闘', b:'攻撃した側が先にダメージを与え、生き残った相手は<b>反撃</b>します。駒の下のハートが残りHP。<br>弓兵の射撃は反撃されません。格闘家は相手を1マス<b>押し出します</b>。' },
+    { t:'ステージと隠しアイテム', b:'ステージごとに溶岩・ワープ・氷・沼・泉などの仕掛けがあります。<br>盤には見えない<b>地雷・回復・シールド</b>が隠れています。残りの数は盤の上に出ます。' },
+  ];
+  let tutorialPage = 0;
+  function openTutorial(){
+    tutorialPage = 0;
+    renderTutorial();
+    $('tutorial-overlay').classList.add('active');
+    $('btnTutorialNext').focus();
+  }
+  function renderTutorial(){
+    const pg = TUTORIAL[tutorialPage];
+    $('tutorialTitle').textContent = 'はじめての方へ（' + (tutorialPage + 1) + ' / ' + TUTORIAL.length + '）：' + pg.t;
+    $('tutorialBody').innerHTML = pg.b;
+    $('btnTutorialPrev').disabled = tutorialPage === 0;
+    $('btnTutorialNext').textContent = tutorialPage === TUTORIAL.length - 1 ? 'はじめる' : '次へ';
+  }
+  function closeTutorial(){
+    $('tutorial-overlay').classList.remove('active');
+    try { localStorage.setItem(TUTORIAL_KEY, '1'); } catch (e) {}
   }
 
   function showScreen(id){
@@ -688,6 +819,7 @@
   renderRules();
   renderStageSelect();
   renderDifficulty();
+  renderMode();
   renderBgmButtons();
   $('splash').addEventListener('click', leaveSplash);
   $('btnBoard').addEventListener('click', openStageSelect);
@@ -698,6 +830,19 @@
     startGame();
   });
   $('btnStageBack').addEventListener('click', () => { showScreen('title'); $('btnBoard').focus(); });
+  document.querySelectorAll('#title .mode button').forEach(b => {
+    b.addEventListener('click', () => {
+      ui.mode = b.dataset.mode;
+      try { localStorage.setItem(MODE_KEY, ui.mode); } catch (e) {}
+      renderMode();
+    });
+  });
+  $('btnTutorialTitle').addEventListener('click', openTutorial);
+  $('btnTutorialPrev').addEventListener('click', () => { if(tutorialPage > 0){ tutorialPage--; renderTutorial(); } });
+  $('btnTutorialNext').addEventListener('click', () => {
+    if(tutorialPage < TUTORIAL.length - 1){ tutorialPage++; renderTutorial(); } else closeTutorial();
+  });
+  $('btnTutorialSkip').addEventListener('click', closeTutorial);
   $('btnRestart').addEventListener('click', startGame);
   $('btnViewBoard').addEventListener('click', () => {
     $('result-overlay').classList.remove('active');
@@ -743,6 +888,7 @@
     }
     if(e.key === 'Escape'){
       if($('rules-overlay').classList.contains('active')){ closeRules(); return; }
+      if($('tutorial-overlay').classList.contains('active')){ closeTutorial(); return; }
       if(game && ui.selectedId != null && $('board-screen').classList.contains('active')){
         ui.selectedId = null;
         renderBoard();

@@ -16,7 +16,7 @@
     // 【社長指示で追加・能力は仮ルール】
     ARCHER: { hp:2, atk:1, label:'弓兵',         moveType:'archer', moveText:'縦横に1マス移動／縦横ちょうど2マス先の敵を射撃（反撃なし・その場から動かない）' },
     // 【社長指示・能力は仮ルール】戦士の1体を置き換える新駒
-    FIGHTER:{ hp:4, atk:2, label:'格闘家',       moveType:'fighter', moveText:'縦横に1〜2マス（駒は飛び越えられない）' },
+    FIGHTER:{ hp:4, atk:2, label:'格闘家',       moveType:'fighter', moveText:'縦横に1〜2マス（駒は飛び越えられない）／攻撃して相手が生き残ったら1マス押し出す' },
     WYVERN: { hp:3, atk:2, label:'ワイバーン',   moveType:'wyvern', moveText:'8方向に1〜2マス飛ぶ（駒・岩場・川を飛び越える。川には着地できない）' },
   };
 
@@ -350,22 +350,23 @@
       attack:false, defenderId:null, dmgToDefender:0, dmgToAttacker:0,
       defeated:null, attackerMoved:false, promoted:false, mine:null, heal:null, shieldGot:null,
       defenderBlocked:false, attackerBlocked:false, ranged:false,
-      slide:null, warp:null, lava:null, stuck:null, springs:[], end:null,
+      slide:null, warp:null, lava:null, stuck:null, springs:[], push:null, end:null,
     };
     g.passes = 0;
     const defender = pieceAt(g.pieces, row, col);
     const canCross = RIVER_CROSSERS.includes(PIECE_TYPES[attacker.type].moveType);
 
-    const placeAt = (r, c) => {
-      attacker.row = r; attacker.col = c;
-      if(attacker.type === 'PAWN' && r === promotionRow(attacker.owner)){
-        attacker.type = PROMOTE_TO;
-        attacker.hp = PIECE_TYPES[PROMOTE_TO].hp;
+    // 駒を (r,c) に置く。動いた駒（攻撃側）だけはスライムの進化がある（押し出された駒は進化しない）
+    const placeAt = (p, r, c) => {
+      p.row = r; p.col = c;
+      if(p === attacker && p.type === 'PAWN' && r === promotionRow(p.owner)){
+        p.type = PROMOTE_TO;
+        p.hp = PIECE_TYPES[PROMOTE_TO].hp;
         ev.promoted = true;
       }
     };
     const moveAttacker = () => {
-      placeAt(row, col);
+      placeAt(attacker, row, col);
       ev.attackerMoved = true;
     };
     const removePiece = (p) => {
@@ -373,71 +374,73 @@
       g.pieces = g.pieces.filter(x => x.id !== p.id);
       if(p.type === 'KING') endGame(g, other(p.owner), 'king');
     };
-    // 止まったマスの効果。駒が倒れたら false
-    const land = () => {
+    // 駒 p が止まったマスの効果。(dr,dc) は来た向き（氷で滑る向き）。出来事は out に書く。駒が倒れたら false
+    const land = (p, dr, dc, out) => {
+      const crosses = RIVER_CROSSERS.includes(PIECE_TYPES[p.type].moveType);
       // 氷：来た向きにもう1マス滑る（盤内・空きマス・入れるマスのときだけ。1回だけ）
-      if(terrain[attacker.row][attacker.col] === 'ice'){
-        const dr = Math.sign(row - ev.from.row), dc = Math.sign(col - ev.from.col);
-        const nr = attacker.row + dr, nc = attacker.col + dc;
-        if((dr || dc) && inBounds(nr, nc) && !pieceAt(g.pieces, nr, nc) && (canCross || terrain[nr][nc] !== 'river')){
-          ev.slide = { from:{ row:attacker.row, col:attacker.col }, to:{ row:nr, col:nc } };
-          placeAt(nr, nc);
+      if(terrain[p.row][p.col] === 'ice'){
+        const nr = p.row + dr, nc = p.col + dc;
+        if((dr || dc) && inBounds(nr, nc) && !pieceAt(g.pieces, nr, nc) && (crosses || terrain[nr][nc] !== 'river')){
+          out.slide = { from:{ row:p.row, col:p.col }, to:{ row:nr, col:nc } };
+          placeAt(p, nr, nc);
         }
       }
       // ワープ魔法陣：対になる魔法陣が空いていれば瞬間移動
-      if(terrain[attacker.row][attacker.col] === 'warp'){
+      if(terrain[p.row][p.col] === 'warp'){
         for(const [a, b] of (g.warps || [])){
-          const here = (a[0] === attacker.row && a[1] === attacker.col) ? b : (b[0] === attacker.row && b[1] === attacker.col) ? a : null;
+          const here = (a[0] === p.row && a[1] === p.col) ? b : (b[0] === p.row && b[1] === p.col) ? a : null;
           if(here && !pieceAt(g.pieces, here[0], here[1])){
-            ev.warp = { from:{ row:attacker.row, col:attacker.col }, to:{ row:here[0], col:here[1] } };
-            placeAt(here[0], here[1]);
+            out.warp = { from:{ row:p.row, col:p.col }, to:{ row:here[0], col:here[1] } };
+            placeAt(p, here[0], here[1]);
             break;
           }
         }
       }
-      const fr = attacker.row, fc = attacker.col;
+      const fr = p.row, fc = p.col;
       // 地雷：止まったマスに地雷があれば爆発
       const mi = (g.mines || []).findIndex(m => m.row === fr && m.col === fc);
       if(mi >= 0){
         g.mines.splice(mi, 1);
         g.craters = (g.craters || []).concat([{ row:fr, col:fc }]);
-        attacker.hp -= MINE_DAMAGE;
-        ev.mine = { row:fr, col:fc, damage:MINE_DAMAGE, killed: attacker.hp <= 0 };
-        if(attacker.hp <= 0){ removePiece(attacker); return false; }
+        p.hp -= MINE_DAMAGE;
+        out.mine = { row:fr, col:fc, damage:MINE_DAMAGE, killed: p.hp <= 0 };
+        if(p.hp <= 0){ removePiece(p); return false; }
       }
       // 回復アイテム：止まったマスにあれば拾って回復（最大HPまで）
       const hi = (g.heals || []).findIndex(h => h.row === fr && h.col === fc);
       if(hi >= 0){
         g.heals.splice(hi, 1);
-        const before = attacker.hp;
-        attacker.hp = Math.min(PIECE_TYPES[attacker.type].hp, attacker.hp + HEAL_AMOUNT);
-        ev.heal = { row:fr, col:fc, amount: attacker.hp - before };
+        const before = p.hp;
+        p.hp = Math.min(PIECE_TYPES[p.type].hp, p.hp + HEAL_AMOUNT);
+        out.heal = { row:fr, col:fc, amount: p.hp - before };
       }
       // シールドアイテム：止まったマスにあれば拾う（重ねて持てない）
       const si = (g.shields || []).findIndex(h => h.row === fr && h.col === fc);
       if(si >= 0){
         g.shields.splice(si, 1);
-        ev.shieldGot = { row:fr, col:fc, already: !!attacker.shield };
-        attacker.shield = true;
+        out.shieldGot = { row:fr, col:fc, already: !!p.shield };
+        p.shield = true;
       }
       // 溶岩：1ダメージ（シールドで防げる）
       if(terrain[fr][fc] === 'lava'){
-        if(attacker.shield){
-          attacker.shield = false;
-          ev.lava = { row:fr, col:fc, damage:0, blocked:true, killed:false };
+        if(p.shield){
+          p.shield = false;
+          out.lava = { row:fr, col:fc, damage:0, blocked:true, killed:false };
         } else {
-          attacker.hp -= LAVA_DAMAGE;
-          ev.lava = { row:fr, col:fc, damage:LAVA_DAMAGE, blocked:false, killed: attacker.hp <= 0 };
-          if(attacker.hp <= 0){ removePiece(attacker); return false; }
+          p.hp -= LAVA_DAMAGE;
+          out.lava = { row:fr, col:fc, damage:LAVA_DAMAGE, blocked:false, killed: p.hp <= 0 };
+          if(p.hp <= 0){ removePiece(p); return false; }
         }
       }
-      // 沼：はまって次の自分の手番に動けない（この手番の終わりに1減るので2を入れる）
+      // 沼：はまって次の自分の手番に動けない。
+      // 動いた駒はこの手番の終わりに1減るので2、押し出された相手の駒は次の自分の手番の終わりに減るので1
       if(terrain[fr][fc] === 'swamp'){
-        attacker.stuck = 2;
-        ev.stuck = { row:fr, col:fc };
+        p.stuck = p.owner === g.turn ? 2 : 1;
+        out.stuck = { row:fr, col:fc };
       }
       return true;
     };
+    const moveDir = () => [Math.sign(row - ev.from.row), Math.sign(col - ev.from.col)];
     const done = () => {
       if(!g.gameOver) finishTurn(g, ev);
       const a = g.pieces.find(p => p.id === pieceId);
@@ -447,7 +450,7 @@
 
     if(!defender){
       moveAttacker();
-      land();
+      land(attacker, ...moveDir(), ev);
       return done();
     }
 
@@ -460,13 +463,26 @@
     if(defender.hp <= 0){
       removePiece(defender);
       if(g.gameOver) return done();
-      if(!ev.ranged){ moveAttacker(); land(); }
+      if(!ev.ranged){ moveAttacker(); land(attacker, ...moveDir(), ev); }
     } else if(!ev.ranged){
       ev.dmgToAttacker = attackDamage(defender, attacker, terrain);
       if(attacker.shield){ attacker.shield = false; ev.dmgToAttacker = 0; ev.attackerBlocked = true; }
       attacker.hp -= ev.dmgToAttacker;
       if(attacker.hp <= 0) removePiece(attacker);
-      // 両者生存：どちらも移動せず、その場にとどまる
+      // 【社長指示・細部は仮ルール】格闘家の押し出し：反撃を受けても格闘家が生き残っていれば、
+      // 相手を攻撃した向きに1マス押し出す（押し先が盤内の空きマスで、相手が入れるマスのときだけ）。
+      // 押し出された駒も、止まったマスの効果（氷・ワープ・隠し仕掛け・溶岩・沼）を受ける
+      else if(PIECE_TYPES[attacker.type].moveType === 'fighter'){
+        const [dr, dc] = moveDir();
+        const nr = defender.row + dr, nc = defender.col + dc;
+        const crosses = RIVER_CROSSERS.includes(PIECE_TYPES[defender.type].moveType);
+        if(inBounds(nr, nc) && !pieceAt(g.pieces, nr, nc) && (crosses || terrain[nr][nc] !== 'river')){
+          ev.push = { id:defender.id, from:{ row:defender.row, col:defender.col }, to:{ row:nr, col:nc } };
+          placeAt(defender, nr, nc);
+          land(defender, dr, dc, ev.push);
+        }
+      }
+      // それ以外で両者生存：どちらも移動せず、その場にとどまる
     }
     return done();
   }
