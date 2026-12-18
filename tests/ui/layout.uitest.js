@@ -1,6 +1,7 @@
 // 画面表示の自動テスト（ブラウザで実際に開いて確かめる）。実行: npm run test:ui
 // - プレイ中に盤面が上下に動かないこと（駒を選ぶ・動かす・必殺技・お知らせが出入りしても）
 // - 手番の案内・ターン表示・必殺ゲージが、どの画面幅でも高さ一定で、文字が切れたり画面外にはみ出したりしないこと
+// - 「≡ メニュー」とステージ紹介カードの開け閉め
 // Chrome（または Edge）が必要。場所は環境変数 CHROME_PATH で指定できる。見つからなければテストは飛ばす。
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -51,6 +52,9 @@ async function startGame(page){
   await page.waitForTimeout(300);
   await page.click('#btnArmyOk');
   await page.waitForTimeout(700);
+  // 始めに出るステージ紹介カードを閉じる
+  await page.click('#btnIntroStart');
+  await page.waitForTimeout(400);
 }
 
 // 盤面の上端を毎フレーム記録し、動いた回数と、そのとき高さが変わった欄を返す
@@ -171,5 +175,43 @@ test('≡ メニュー：開け閉めで盤面が動かず、外側のタップ�
     await page.keyboard.press('Escape');
     assert.equal(await open(), false, 'Esc でメニューが閉じない');
     assert.equal(await top(), t0, '盤面が動いた');
+  });
+});
+
+test('ステージ紹介カード：対局の始めに出て、「はじめる」・カードの外・Esc で閉じる。初めての人は遊び方の後に出る', { skip, timeout: 120000 }, async () => {
+  await withPage(390, 844, async page => {
+    const shown = () => page.evaluate(() => document.getElementById('intro-overlay').classList.contains('active'));
+    const tutorial = () => page.evaluate(() => document.getElementById('tutorial-overlay').classList.contains('active'));
+    await startGame(page);
+    assert.equal(await shown(), false, '「はじめる」で閉じない');
+    // 新しい対局：カードの外を押して閉じる
+    await page.click('#btnMenu');
+    await page.click('#btnNewGame');
+    await page.waitForTimeout(500);
+    assert.equal(await shown(), true, '新しい対局でカードが出ない');
+    assert.match(await page.textContent('#introTitle'), /第1章/);
+    const top = await page.evaluate(() => Math.round(document.getElementById('board').getBoundingClientRect().top));
+    await page.mouse.click(5, 5);
+    await page.waitForTimeout(400);
+    assert.equal(await shown(), false, 'カードの外を押しても閉じない');
+    assert.equal(await page.evaluate(() => Math.round(document.getElementById('board').getBoundingClientRect().top)), top, 'カードを閉じると盤面が動いた');
+    // Esc で閉じる
+    await page.click('#btnMenu');
+    await page.click('#btnNewGame');
+    await page.waitForTimeout(500);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(400);
+    assert.equal(await shown(), false, 'Esc で閉じない');
+    // 初めての人：遊び方 → 閉じるとカード
+    await page.evaluate(() => localStorage.removeItem('mct.tutorialSeen'));
+    await page.click('#btnMenu');
+    await page.click('#btnNewGame');
+    await page.waitForTimeout(500);
+    assert.equal(await tutorial(), true, '初めての人に遊び方が出ない');
+    assert.equal(await shown(), false, '遊び方とカードが同時に出た');
+    await page.click('#btnTutorialSkip');
+    await page.waitForTimeout(400);
+    assert.equal(await shown(), true, '遊び方を閉じた後にカードが出ない');
+    await page.click('#btnIntroStart');
   });
 });

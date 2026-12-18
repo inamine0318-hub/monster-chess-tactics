@@ -176,6 +176,20 @@
     </div>
   </div>
 
+  <!-- 対局の始めに出すステージ紹介カード（「はじめる」・Esc・カードの外を押すと閉じる） -->
+  <div id="intro-overlay" role="dialog" aria-modal="true" aria-labelledby="introTitle">
+    <div class="panel">
+      <p class="intro-kicker" id="introKicker"></p>
+      <h2 id="introTitle"></h2>
+      <p class="intro-story" id="introStory"></p>
+      <p class="intro-stage" id="introStage"></p>
+      <p class="intro-tip" id="introTip"></p>
+      <div class="close-row">
+        <button type="button" class="ctl" id="btnIntroStart">はじめる</button>
+      </div>
+    </div>
+  </div>
+
 <script src="js/rules.js"></script>
 <script src="js/ai.js"></script>
 <script src="js/campaign.js"></script>

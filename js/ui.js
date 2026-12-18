@@ -953,7 +953,8 @@
     game = R.createGame(null, field, { armies:ui.armies });
     ui.selectedId = null; ui.history = []; ui.lastTrail = null; ui.fx = null;
     ui.skillMode = false;
-    ui.notice = (chapter() ? chapter().title + '：' + chapter().story + ' ' : '') + 'ステージ：' + R.FIELDS[game.field].label + '（' + R.FIELDS[game.field].text + '）' + (STAGE_TIPS[game.field] ? ' 💡' + STAGE_TIPS[game.field] : '');
+    // 盤の下のお知らせは短く（章のあらすじは始めに出すステージ紹介カードで読む）
+    ui.notice = (chapter() ? chapter().title + '　' : '') + 'ステージ：' + R.FIELDS[game.field].label + '（' + R.FIELDS[game.field].text + '）' + (STAGE_TIPS[game.field] ? ' 💡' + STAGE_TIPS[game.field] : '');
     ui.lastAnnouncedTurn = null; ui.focus = { row:N-1, col:4 };
     $('result-overlay').classList.remove('active');
     showTerrainInfo(null);
@@ -961,10 +962,36 @@
     showScreen('board-screen');
     window.Sound.warmUp();
     window.Bgm.play('battle');
-    // 初めての対局では、遊び方の案内を出す
+    // 初めての対局では、遊び方の案内を先に出し、閉じたらステージ紹介を出す
     let seen = false;
     try { seen = localStorage.getItem(TUTORIAL_KEY) === '1'; } catch (e) {}
+    ui.introPending = true;
     if(!seen) openTutorial();
+    else openIntro();
+  }
+
+  // ---- ステージ紹介カード ----
+  function openIntro(){
+    ui.introPending = false;
+    if(!game || game.ply > 0 || !$('board-screen').classList.contains('active')) return;
+    const ch = chapter();
+    const field = R.FIELDS[game.field];
+    $('introKicker').textContent = isPvp() ? '2人対戦' : ch ? '冒険モード・相手CPU：' + window.AI.LEVELS[cpuLevel()].label : 'CPU対戦・' + window.AI.LEVELS[ui.level].label;
+    $('introTitle').textContent = ch ? ch.title : 'ステージ：' + field.label;
+    $('introStory').textContent = ch ? ch.story : '';
+    $('introStory').hidden = !ch;
+    $('introStage').textContent = (ch ? 'ステージ：' + field.label + '　' : '') + field.text;
+    $('introTip').textContent = STAGE_TIPS[game.field] ? '💡 ' + STAGE_TIPS[game.field] : '';
+    $('introTip').hidden = !STAGE_TIPS[game.field];
+    $('intro-overlay').classList.add('active');
+    $('btnIntroStart').focus();
+  }
+  function closeIntro(){
+    if(!$('intro-overlay').classList.contains('active')) return;
+    $('intro-overlay').classList.remove('active');
+    // キーボードで続けて遊べるように盤面のマスへ戻す（スマホで画面が勝手にスクロールしないように preventScroll）
+    const cell = game && $('board-screen').classList.contains('active') && document.querySelector('#board .cell[tabindex="0"]');
+    if(cell) cell.focus({ preventScroll:true });
   }
 
   // ---- はじめての方への案内（数ページの紙芝居） ----
@@ -993,6 +1020,7 @@
   function closeTutorial(){
     $('tutorial-overlay').classList.remove('active');
     try { localStorage.setItem(TUTORIAL_KEY, '1'); } catch (e) {}
+    if(ui.introPending) openIntro();
   }
 
   // 盤面画面の「≡ メニュー」（効果音・BGM・新しい対局・タイトルへ）。盤面の上に重ねて開く
@@ -1004,6 +1032,7 @@
 
   function showScreen(id){
     setMenuOpen(false);
+    $('intro-overlay').classList.remove('active');
     document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
     $(id).classList.add('active');
   }
@@ -1220,6 +1249,9 @@
     if(tutorialPage < TUTORIAL.length - 1){ tutorialPage++; renderTutorial(); } else closeTutorial();
   });
   $('btnTutorialSkip').addEventListener('click', closeTutorial);
+  $('btnIntroStart').addEventListener('click', closeIntro);
+  // カードの外（暗い所）を押しても閉じる
+  $('intro-overlay').addEventListener('click', (e) => { if(e.target === $('intro-overlay')) closeIntro(); });
   $('btnRestart').addEventListener('click', startGame);
   $('btnViewBoard').addEventListener('click', () => {
     $('result-overlay').classList.remove('active');
@@ -1277,6 +1309,7 @@
       if(menuOpen()){ setMenuOpen(false); $('btnMenu').focus(); return; }
       if($('rules-overlay').classList.contains('active')){ closeRules(); return; }
       if($('tutorial-overlay').classList.contains('active')){ closeTutorial(); return; }
+      if($('intro-overlay').classList.contains('active')){ closeIntro(); return; }
       if(game && ui.skillMode && $('board-screen').classList.contains('active')){
         ui.skillMode = false;
         renderBoard();

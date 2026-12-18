@@ -1146,3 +1146,29 @@ button:focus-visible{ outline:2px solid #fff; outline-offset:2px; }
 .ctl{ touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
 .cell.selectable:active, .cell.legal-move:active, .cell.legal-attack:active, .cell.legal-skill:active{ filter:brightness(1.3); z-index:3; } /* filter で前後関係が変わるのでビネットより前に出す */
 .ctl:active:not(:disabled){ filter:brightness(1.25); }
+
+/* ==== 対局の始めのステージ紹介カード（見た目は「はじめての方へ」と同じ） ==== */
+#intro-overlay{
+  position:fixed; inset:0; z-index:8;
+  background:rgba(6,3,3,.72);
+  display:flex; align-items:center; justify-content:center;
+  opacity:0; pointer-events:none; transition:opacity .3s ease;
+  touch-action:manipulation; -webkit-tap-highlight-color:transparent;
+}
+#intro-overlay.active{ opacity:1; pointer-events:auto; }
+#intro-overlay .panel{
+  width:min(92vw,480px); max-height:86svh; overflow:auto; padding:20px 24px; border-radius:10px;
+  color:#e3d8c2; font-size:14px; line-height:1.8; text-align:center;
+  background:repeating-linear-gradient(115deg, rgba(0,0,0,.14) 0 2px, transparent 2px 7px), linear-gradient(160deg,#4a2f19,#2e1b0c 60%,#22130a);
+  box-shadow:0 18px 44px rgba(0,0,0,.6), inset 0 0 0 2px rgba(244,201,93,.4);
+  transform:translateY(8px) scale(.98); transition:transform .3s ease;
+}
+#intro-overlay.active .panel{ transform:none; }
+#intro-overlay p{ margin:0 0 10px; }
+#intro-overlay .intro-kicker{ font-size:11.5px; letter-spacing:.08em; color:#c9bfa8; margin-bottom:4px; }
+#intro-overlay h2{ margin:0 0 12px; color:var(--gold); font-size:19px; letter-spacing:.04em; }
+#intro-overlay .intro-stage{ font-size:13px; color:#d9ccb2; }
+#intro-overlay .intro-tip{ font-size:13px; color:var(--gold); background:rgba(0,0,0,.25); border-radius:8px; padding:8px 12px; text-align:left; }
+#intro-overlay .close-row{ display:flex; justify-content:center; margin-top:14px; }
+#intro-overlay #btnIntroStart{ min-width:9em; font-size:15px; }
+@media (prefers-reduced-motion: reduce){ #intro-overlay .panel{ transition:none; transform:none; } }
