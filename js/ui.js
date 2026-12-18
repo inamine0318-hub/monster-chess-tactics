@@ -663,7 +663,10 @@
     if(p){
       const def = R.PIECE_TYPES[p.type];
       html += '<span class="ti-piece"><b>' + sideName(p.owner) + 'の' + def.label + '</b>（HP' + p.hp + '/' + def.hp + '・ATK' + def.atk + '）：' + def.moveText
-        + (p.shield ? '・シールドあり' : '') + (p.stuck > 0 ? '・沼にはまって次の手番は動けない' : '') + '</span>';
+        + (p.shield ? '・シールドあり' : '') + (p.stuck > 0 ? '・沼にはまって次の手番は動けない' : '')
+        // 押しても何も光らない理由がわかるように（スマホで「押せていない？」と迷わないため）
+        + (p.owner === game.turn && humanTurn() && !(p.stuck > 0) && !game.gameOver && R.getLegalMoves(p, game.pieces, game.terrain).length === 0 ? '・今は動ける場所がありません' : '')
+        + '</span>';
     }
     el.innerHTML = html;
   }

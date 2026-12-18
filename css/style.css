@@ -471,15 +471,16 @@ html,body{
 /* 移動・攻撃マス：ホバーで反応、攻撃マスは照準のように脈動 */
 .cell.legal-move, .cell.legal-attack{ cursor:pointer; }
 /* filter はスタッキングコンテキストを作るので、ホバー中のマスはビネット(z-index:2)より前に出す */
-.cell.legal-move:hover, .cell.legal-attack:hover{ z-index:3; }
-.cell.legal-move:hover{ filter:brightness(1.18); }
+/* ホバーの反応はマウスのときだけ（スマホは押した後もホバー扱いが残り、動いた後のマスが光ったままになるため） */
+@media (hover:hover){ .cell.legal-move:hover, .cell.legal-attack:hover{ z-index:3; } }
+@media (hover:hover){ .cell.legal-move:hover{ filter:brightness(1.18); } }
 .cell.legal-attack{ animation:attackPulse 1.1s ease-in-out infinite; }
-.cell.legal-attack:hover{ filter:brightness(1.15) saturate(1.15); }
+@media (hover:hover){ .cell.legal-attack:hover{ filter:brightness(1.15) saturate(1.15); } }
 @keyframes attackPulse{
   0%,100%{ box-shadow:inset 0 0 0 3px rgba(255,90,90,.9), inset 0 0 14px rgba(255,90,90,.45); }
   50%{ box-shadow:inset 0 0 0 3px rgba(255,150,150,1), inset 0 0 24px rgba(255,70,70,.75); }
 }
-.cell.selectable:hover .figure-base{ filter:brightness(1.25); }
+@media (hover:hover){ .cell.selectable:hover .figure-base{ filter:brightness(1.25); } }
 
 /* タイトル・結果画面のボタン：ホバーで金色に発光 */
 #title button, #result-overlay button{ transition:transform .15s ease, box-shadow .2s ease, background .2s ease; }
@@ -556,7 +557,7 @@ html,body{
 
 /* 操作できる駒はホバーで少し持ち上がる */
 /* 待機モーション（上の idleBob ルール）より詳細度を高くして上書きする。演出中の駒は除外 */
-#board.turn-player .cell.selectable:hover .piece.player:not(.selected):not(.just-landed):not(.lunge):not(.figure-shake) .figure{ transform:translateY(-4px); animation:none; }
+@media (hover:hover){ #board.turn-player .cell.selectable:hover .piece.player:not(.selected):not(.just-landed):not(.lunge):not(.figure-shake) .figure{ transform:translateY(-4px); animation:none; } }
 
 /* HP の盾に光沢 */
 .piece .life-badge::after{
@@ -625,7 +626,7 @@ html,body{
   box-shadow:0 2px 6px rgba(0,0,0,.4);
   transition:border-color .2s ease, box-shadow .2s ease, opacity .2s ease;
 }
-.ctl:hover:not(:disabled){ border-color:var(--gold); box-shadow:0 2px 6px rgba(0,0,0,.4), 0 0 10px rgba(244,201,93,.3); }
+@media (hover:hover){ .ctl:hover:not(:disabled){ border-color:var(--gold); box-shadow:0 2px 6px rgba(0,0,0,.4), 0 0 10px rgba(244,201,93,.3); } }
 .ctl:disabled{ opacity:.4; cursor:default; }
 .ctl[aria-pressed="false"]{ color:#8a7d68; }
 
@@ -1135,3 +1136,13 @@ button:focus-visible{ outline:2px solid #fff; outline-offset:2px; }
   100%{ box-shadow:inset 0 0 0 2px var(--trail), inset 0 0 12px var(--trail); opacity:.75; }
 }
 @media (prefers-reduced-motion: reduce){ .move-arrow.fresh, .trail-mark.to.fresh{ animation:none; } }
+
+/* ==== スマホでの押しやすさ ====
+   ・素早く2回押しても画面が拡大されない（駒を選んで→すぐ行き先を押す操作で、iPhone などが拡大してしまうのを防ぐ）
+   ・長押しで文字選択やメニューが出ない／押したときの灰色の四角を出さない
+   ・押した瞬間に反応が見えるように、押している間だけ少し明るくする */
+#board, #board-frame, .controls, #skill-bar, #game-menu{ touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
+#board{ -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+.ctl{ touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
+.cell.selectable:active, .cell.legal-move:active, .cell.legal-attack:active, .cell.legal-skill:active{ filter:brightness(1.3); z-index:3; } /* filter で前後関係が変わるのでビネットより前に出す */
+.ctl:active:not(:disabled){ filter:brightness(1.25); }
